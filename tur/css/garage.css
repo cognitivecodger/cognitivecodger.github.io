@@ -1,4 +1,7 @@
 .garage[hidden]{display:none!important}
+.menu-current-car{display:flex;align-items:center;gap:10px;width:max-content;max-width:100%;margin:-8px 0 16px;padding:5px 14px 5px 4px;border:1px solid #416272;border-radius:10px;background:#0b2333d9;color:#eefbff}
+.menu-current-car canvas{width:96px;height:62px;flex:none}.menu-current-car small,.menu-current-car strong,.menu-current-car span{display:block}.menu-current-car small{font-size:10px;font-weight:800;letter-spacing:.12em;color:#7de1e9}.menu-current-car strong{font-size:14px}.menu-current-car span{font-size:12px;color:#b8d2dc}
+.race-current-car{display:flex;align-items:center;gap:6px;width:100%;margin:4px 0 8px;padding:8px 12px;border:1px solid #406a84;border-radius:7px;background:#122b40;color:#c7e9f2;font-size:12px;text-align:left}.race-current-car span{color:white;font-weight:800}.race-current-car b{margin-left:auto;color:#8af4ff}.race-current-car:focus-visible,.race-current-car:hover{border-color:#74eaf2;background:#1d4050}
 .garage-mode .menu-layout{padding:18px clamp(14px,2vw,36px);max-width:1900px;margin:auto}
 .garage-mode .menu-brand{margin-bottom:12px}
 .garage-mode .menu-backdrop{background:radial-gradient(ellipse at 50% 35%,#163466ed,#080e28fa 70%)}

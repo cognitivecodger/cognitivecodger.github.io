@@ -8,7 +8,7 @@
   const validBody=value=>Object.hasOwn(window.TrackDrive.CAR_BODIES,value)?value:'basic';
   function create(host){
     const $=id=>document.getElementById(id),catalog=window.TrackVehicle;
-    let records=[],draft={...host.build().selection},colour=host.colour(),body=host.body(),writing=false,preview=null,previewObserver=null;
+    let records=[],draft={...host.build().selection},colour=host.colour(),body=host.body(),writing=false,preview=null,previewObserver=null,homePreview=null;
     const status=text=>{$('garageStatus').textContent=text;};
     const validSelection=value=>{try{return {...catalog.resolveBuild(value).selection};}catch(error){return null;}};
     function read(){
@@ -47,6 +47,35 @@
       for(const geometry of geometries)geometry.dispose();for(const material of materials)material.dispose();
       preview.renderer.dispose?.();preview=null;
     }
+    function closeHome(){
+      if(!homePreview)return;
+      const geometries=new Set(),materials=new Set();
+      homePreview.scene.traverse(part=>{if(part.geometry)geometries.add(part.geometry);if(part.material)(Array.isArray(part.material)?part.material:[part.material]).forEach(material=>materials.add(material));});
+      for(const geometry of geometries)geometry.dispose();for(const material of materials)material.dispose();
+      homePreview.renderer.dispose?.();homePreview=null;
+    }
+    function showHome(){
+      $('menuCarBody').textContent=window.TrackDrive.CAR_BODIES[host.body()]??'Basic car';
+      $('menuCarSetup').textContent=host.build().label+' setup';
+      closeHome();const canvas=$('menuCarPreview'),box=canvas.getBoundingClientRect?.();
+      const width=Math.round(box?.width??canvas.clientWidth??0),height=Math.round(box?.height??canvas.clientHeight??0);
+      if(width<1 || height<1)return;
+      let renderer=null,scene=null;
+      try{
+        renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.setClearColor?.(0,0);renderer.setSize(width,height,false);
+        scene=new THREE.Scene();scene.add(new THREE.HemisphereLight(0xffffff,0x52647a,.9));
+        const light=new THREE.DirectionalLight(0xffffff,1.2);light.position.set(5,8,7);scene.add(light);
+        const car=window.TrackDrive.createCarModel(host.colour(),host.body());car.group.rotation.y=-.4;scene.add(car.group);
+        const half=2.4,aspect=width/height,camera=new THREE.OrthographicCamera(-half*aspect,half*aspect,half,-half,.1,100);
+        camera.position.set(6.5,4.8,8);camera.lookAt(new THREE.Vector3(0,.4,0));camera.updateProjectionMatrix();
+        homePreview={renderer,scene};renderer.render(scene,camera);
+      }catch(error){if(renderer && scene){homePreview={renderer,scene};closeHome();}else renderer?.dispose?.();}
+    }
+    function update(dt){
+      if(!preview || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)return;
+      preview.car.group.rotation.y+=Math.min(Math.max(Number.isFinite(dt)?dt:0,0),.1)*.35;
+      drawPreview();
+    }
     function drawPreview(){
       if(!preview)return;
       if(preview.body!==body){
@@ -59,8 +88,10 @@
       const width=Math.round(box?.width??canvas.clientWidth??0),height=Math.round(box?.height??canvas.clientHeight??0);
       if(width<1 || height<1)return;
       const camera=preview.camera,half=2.75,aspect=width/height;
-      camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();
-      preview.renderer.setSize(width,height,false);
+      if(preview.width!==width || preview.height!==height){
+        camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();
+        preview.renderer.setSize(width,height,false);preview.width=width;preview.height=height;
+      }
       const paint=preview.car.bodyMaterial.color;
       if(paint && typeof paint.setHex==='function')paint.setHex(colour);else preview.car.bodyMaterial.color=colour;
       preview.renderer.render(preview.scene,camera);
@@ -142,9 +173,9 @@
       if(!persist(host.build().selection,host.colour(),next)){status('Could not delete: browser storage is unavailable.');return;}
       records=next;fillSaved();status('Saved setup deleted. The current car is unchanged.');
     });
-    window.addEventListener('resize',drawPreview);window.addEventListener('pagehide',closePreview);
+    window.addEventListener('resize',drawPreview);window.addEventListener('pagehide',()=>{closePreview();closeHome();});
     fillPresets();read();fillSaved();render();
-    return {open,close:closePreview,externalChange,apply,get selection(){return {...draft};},get colour(){return colour;},get setups(){return records.map(item=>({...item,selection:{...item.selection}}));}};
+    return {open,close:closePreview,showHome,closeHome,update,externalChange,apply,get selection(){return {...draft};},get colour(){return colour;},get setups(){return records.map(item=>({...item,selection:{...item.selection}}));}};
   }
   window.TrackGarage={create,KEY,COLOURS};
 })();

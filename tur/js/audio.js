@@ -238,9 +238,9 @@
       try{result.tyres=tyreVoice(context,fader);}catch(error){/* Keep engine-only fallback. */}
       return result;
     }
-    function updateVoice(item,state,engine) {
+    function updateVoice(item,state,engine,character=1) {
       const tone=engineTone(state.engineRPM,state.engineLoad,state.wheelSlip,engine);
-      ramp(item.motor.frequency,tone.frequency);ramp(item.bass.frequency,tone.frequency*.5);ramp(item.filter.frequency,tone.cutoff,.07);ramp(item.engineGain.gain,tone.gain,.03);
+      ramp(item.motor.frequency,tone.frequency*character);ramp(item.bass.frequency,tone.frequency*.5*character);ramp(item.filter.frequency,tone.cutoff,.07);ramp(item.engineGain.gain,tone.gain,.03);
       if(item.tyres){const tyre=tyreTone(state),high=item.tyres.high,low=item.tyres.low;
         ramp(high.squeal.frequency,tyre.high.frequency,.06);ramp(high.filter.frequency,tyre.high.cutoff,.06);ramp(high.toneFilter.frequency,tyre.high.cutoff,.06);
         ramp(high.noiseGain.gain,.45+.25*tyre.high.roughness,.06);ramp(high.toneGain.gain,.14-.09*tyre.high.roughness,.06);
@@ -294,7 +294,7 @@
         }
         const other=rivals[i];if(!other)continue;
         ramp(other.fader.gain,gain,.08);
-        if(gain>0)updateVoice(other,entry.state,entry.engine??'standard');
+        if(gain>0){const slot=Number.isInteger(entry.voice)?entry.voice:i;updateVoice(other,entry.state,entry.engine??'standard',.96+(Math.abs(slot)%7)*.015);}
       }
     }
     function dispose() {

@@ -8,14 +8,15 @@
     normal:{label:'Normal',cornering:8.8,hillCornering:7.3,speedMultiplier:1.25,accelerationMultiplier:1.05,build:{engine:'sport',tyres:'allround',suspension:'standard',drivetrain:'awd',steering:'standard',assist:'off'}},
     hard:{label:'Hard',cornering:10,hillCornering:8,speedMultiplier:1.5,accelerationMultiplier:1.1,build:{engine:'sport',tyres:'allround',suspension:'standard',drivetrain:'awd',steering:'sport',assist:'basic'}}
   });
-  function create(runtime,direction=1,difficulty='normal'){
+  function create(runtime,direction=1,difficulty='normal',engine=null){
     const profile=DIFFICULTIES[difficulty]??DIFFICULTIES.normal;
     const hilly=runtime.pieces.some(piece=>Math.abs(piece.end.y-piece.start.y)>.25);
     const reverseHills=hilly && direction===-1 && (difficulty==='normal' || difficulty==='hard');
     const cornering=reverseHills?7:hilly?(profile.hillCornering??profile.cornering):profile.cornering;
     // Keep the stronger engine on hills, while using predictable steering on
     // the more difficult elevation changes and close bridge approaches.
-    const build=hilly && difficulty==='hard'?{...profile.build,steering:'standard',assist:'off'}:profile.build;
+    let build=hilly && difficulty==='hard'?{...profile.build,steering:'standard',assist:'off'}:profile.build;
+    if(engine){const selection=window.TrackVehicle.resolveBuild(build).selection;build={...selection,engine};}
     const topSpeed=window.TrackVehicle.resolveBuild(build).engine.maxSpeed*profile.speedMultiplier;
     const segments=[],pieces=runtime.pieces.map(()=>[]);let total=0;
     for(let index=0;index<runtime.pieces.length;index++){

@@ -523,8 +523,15 @@
       const grid=TrackRace.startingGrid(runtime,course,scale,spectator?count:Math.max(playerSlot,count+1));
       const positions=(spectator?grid:grid.filter(position=>position.slot!==playerSlot)).slice(0,count);
       if(positions.length!==count)throw Error('There is not enough room on the starting grid for all cars.');
-      const level=TrackAI.DIFFICULTIES[difficulty]?difficulty:'normal',nav=TrackAI.create(runtime,course.direction,level);
+      const level=TrackAI.DIFFICULTIES[difficulty]?difficulty:'normal',navigators=new Map();
+      // Equipment belongs to the car slot, independently of the editable
+      // driver personality. The first rival keeps the existing difficulty
+      // baseline; the others try the engine types already in the garage.
+      const engines=[null,'standard','torque','sport','standard','sport','torque','sport'];
       const opponents=positions.map((position,index)=>{
+        const engine=engines[index],key=engine??'default';
+        if(!navigators.has(key))navigators.set(key,TrackAI.create(runtime,course.direction,level,engine));
+        const nav=navigators.get(key);
         const trial=TrackRace.create(course);let driver=null,entry=null;
         const opponent=TrackVehicle.create(world,runtime,position.index,{scale,build:nav.build,speedMultiplier:nav.speedMultiplier,accelerationMultiplier:nav.accelerationMultiplier,direction:course.direction,
           spawnFraction:position.fraction,spawnPose:position.pose,
@@ -1033,7 +1040,7 @@
       if(!paused){const input={throttle:throttle||(mobile.throttleActive?mobile.throttle:pad.throttle),steer:steer||(mobile.steeringActive?mobile.steer:pad.steer),handbrake:keys.has('Space')||pad.brake};if(raceOver()){if(!$('touchDriveControls').hidden)touch.setEnabled(false);stopFinishedCars(dt);}else if(rival)updateRival(dt,input);else if(soloTimed){const elapsed=Math.min(.1,Math.max(0,dt)),wait=Math.min(soloCountdown,elapsed);soloCountdown=Math.max(0,soloCountdown-wait);const running=elapsed-wait;if(running>0){soloElapsed+=running;sim.advance(running,input);if(race.course.mode==='sprint' && race.state.finished && soloFinishTime===null)soloFinishTime=soloElapsed;}}else sim.advance(dt,input);}
       const listening=workshop?selectedDiagnostic()?.sim??sim:sim;
       engineSound.setPlaying(!paused && focused && !document.hidden);
-      if(raceParked)engineSound.silenceEngine();else engineSound.update(listening.state,listening.build.engine.id,rival?.opponents.filter(opponent=>opponent.sim!==listening).map(opponent=>({state:opponent.sim.state,engine:opponent.sim.build.engine.id}))??[]);
+      if(raceParked)engineSound.silenceEngine();else engineSound.update(listening.state,listening.build.engine.id,rival?.opponents.filter(opponent=>opponent.sim!==listening).map((opponent)=>({state:opponent.sim.state,engine:opponent.sim.build.engine.id,voice:opponent.slot}))??[]);
       tyreMarks.flush();
       renderCar(dt);
     }

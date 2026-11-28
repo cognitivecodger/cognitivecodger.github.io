@@ -9,11 +9,11 @@
   <link rel="shortcut icon" href="assets/branding/favicon.ico">
   <link rel="stylesheet" href="css/style.css?v=race2">
   <link rel="stylesheet" href="css/editor-theme.css">
-  <link rel="stylesheet" href="css/garage.css">
+  <link rel="stylesheet" href="css/garage.css?v=car-preview1">
   <link rel="stylesheet" href="css/race-hud.css?v=touch4">
   <script defer src="assets/vendor/three-r152/three.min.js"></script>
   <script defer src="js/track-code.js?v=boost1"></script>
-  <script defer src="data/track-packs.js"></script>
+  <script defer src="data/track-packs.js?v=tur-championship1"></script>
   <script defer src="js/race.js"></script>
   <script defer src="js/boost.js?v=boost100accel"></script>
   <script defer src="js/geometry.js?v=boost3"></script>
@@ -23,17 +23,17 @@
   <script defer src="js/vehicle.js?v=local-braking1"></script>
   <script defer src="js/controller.js"></script>
   <script defer src="js/touch-controls.js?v=touch3"></script>
-  <script defer src="js/ai.js?v=jump-planning1"></script>
-  <script defer src="js/audio.js?v=boost2"></script>
+  <script defer src="js/ai.js?v=car-setups1"></script>
+  <script defer src="js/audio.js?v=car-setups1"></script>
   <script defer src="js/skids.js"></script>
-  <script defer src="js/driving.js?v=jump-planning1"></script>
+  <script defer src="js/driving.js?v=car-setups1"></script>
   <script defer src="js/library.js"></script>
-  <script defer src="js/packs.js"></script>
+  <script defer src="js/packs.js?v=embedded-championship1"></script>
   <script defer src="js/builder-packs.js"></script>
   <script defer src="js/championship.js"></script>
   <script defer src="js/menu-controls.js?v=support1"></script>
-  <script defer src="js/garage.js"></script>
-  <script defer src="js/app.js?v=editor-ai-difficulty1"></script>
+  <script defer src="js/garage.js?v=car-preview1"></script>
+  <script defer src="js/app.js?v=random-race1"></script>
   <script defer src="js/editor-ui.js"></script>
 </head>
 <body class="menu-mode">
@@ -45,6 +45,7 @@
       <section id="menuHome" class="menu-card">
         <p class="menu-eyebrow">RACE &bull; CREATE &bull; SHARE</p><h1>Your track.<br><em>Your rules.</em></h1>
         <p class="menu-intro">Build your own circuits, take them for a spin and share them with friends.</p>
+        <div class="menu-current-car" aria-label="Your current vehicle"><canvas id="menuCarPreview" aria-hidden="true"></canvas><div><small>YOUR CAR</small><strong id="menuCarBody">Basic car</strong><span id="menuCarSetup">Balanced setup</span></div></div>
         <div class="menu-actions"><button id="menuContinueChampionship" class="menu-primary" type="button" hidden><span>00</span> Continue championship <b>&rarr;</b></button><button id="menuChampionshipButton" type="button"><span>01</span> Championships <b>&rarr;</b></button><button id="menuQuick" class="menu-primary" type="button"><span>02</span> Quick race <b>&rarr;</b></button><button id="menuOptionsButton" type="button"><span>03</span> Options <b>&rarr;</b></button><button id="menuToolsButton" type="button"><span>04</span> Workshop <b>&rarr;</b></button></div>
         <a id="menuSupport" class="menu-support" href="https://buymeacoffee.com/cognitivecodger" target="_blank" rel="noopener noreferrer" aria-label="Support TUR development on Buy Me a Coffee (opens in a new tab)"><span aria-hidden="true">♡</span> Support TUR Development <b aria-hidden="true">↗</b></a>
         <p class="menu-support-note">Free to play. Always optional.</p>
@@ -104,6 +105,8 @@
       <section id="menuRace" class="menu-card menu-subpage race-setup-card" aria-label="Quick Race setup" hidden>
         <div class="race-setup-top"><button id="menuRaceBack" class="menu-back" type="button">&larr; Back to main menu</button><span>QUICK RACE</span></div>
         <div class="menu-actions race-setup-actions race-setup-actions-first"><button id="menuRival" class="menu-primary" type="button" title="Race the selected number of AI opponents; you start at the back of the grid.">Race AI opponents <b>&rarr;</b></button><button id="menuTimed" type="button" title="Drive a timed run without AI opponents.">Start timed run <b>&rarr;</b></button><button id="menuFreeDrive" type="button" title="Drive without a timed race.">Free drive <b>&rarr;</b></button></div>
+        <button id="menuRaceCar" class="race-current-car" type="button">Your car: <span id="menuRaceCarValue">Basic car · Balanced</span> <b>Change &rarr;</b></button>
+        <button id="menuRaceRandomize" class="race-current-car" type="button" title="Randomise the track and race settings while keeping the selected pack, difficulty and laps.">🎲 Randomise race settings <b>↻</b></button>
         <div class="race-config" aria-label="Race settings">
           <div class="race-row"><label for="menuRacePack" class="race-row-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3zM3 9h18M7 4v4m10-4v4"/></svg><span>Track pack</span></label><div class="race-choice"><button id="menuRacePackPrev" class="race-step" type="button" tabindex="-1" aria-label="Previous track pack">&#8249;</button><select id="menuRacePack" aria-label="Choose a track pack for Quick Race"></select><button id="menuRacePackNext" class="race-step" type="button" tabindex="-1" aria-label="Next track pack">&#8250;</button></div></div>
           <div class="race-row"><label for="menuRaceTrack" class="race-row-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c0-3 2-4 5-4s3-3 6-3c3 0 5 1 5 4s-2 4-5 4h-2c-2 0-2 3-5 3-2 0-4-1-4-4z"/></svg><span>Track</span></label><div class="race-choice"><button id="menuRaceTrackPrev" class="race-step" type="button" tabindex="-1" aria-label="Previous track">&#8249;</button><select id="menuRaceTrack" aria-label="Choose a track for Quick Race" title="Saved tracks use their last generated version; the editor draft remains open."></select><button id="menuRaceTrackNext" class="race-step" type="button" tabindex="-1" aria-label="Next track">&#8250;</button></div></div>
@@ -123,6 +126,7 @@
         <div class="race-setup-top"><button id="menuChampBack" class="menu-back" type="button">&larr; Back to main menu</button><span>CHAMPIONSHIP</span></div>
         <div id="menuChampSetup">
           <div class="menu-actions race-setup-actions race-setup-actions-first"><button id="menuChampStart" class="menu-primary" type="button" title="Race the selected track pack and earn championship points.">Start championship <b>&rarr;</b></button></div>
+          <button id="menuChampCar" class="race-current-car" type="button">Your car: <span id="menuChampCarValue">Basic car · Balanced</span> <b>Change &rarr;</b></button>
           <div class="race-config" aria-label="Championship settings">
             <div class="race-row"><label for="menuChampPack" class="race-row-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3zM3 9h18M7 4v4m10-4v4"/></svg><span>Track pack</span></label><div class="race-choice"><button id="menuChampPackPrev" class="race-step" type="button" tabindex="-1" aria-label="Previous track pack">&#8249;</button><select id="menuChampPack" aria-label="Choose a championship pack"></select><button id="menuChampPackNext" class="race-step" type="button" tabindex="-1" aria-label="Next track pack">&#8250;</button></div></div>
             <div class="race-row"><label for="menuChampOpponents" class="race-row-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2M4 8a2 2 0 0 0 0 4m16-4a2 2 0 0 1 0 4"/></svg><span>AI opponents</span></label><div class="race-choice"><button id="menuChampOpponentsPrev" class="race-step" type="button" tabindex="-1" aria-label="Previous ai opponents">&#8249;</button><select id="menuChampOpponents" aria-label="Choose the number of AI opponents"><option value="1">1 opponent</option><option value="2">2 opponents</option><option value="3">3 opponents</option><option value="4">4 opponents</option><option value="5">5 opponents</option><option value="6">6 opponents</option><option value="7" selected>7 opponents</option></select><button id="menuChampOpponentsNext" class="race-step" type="button" tabindex="-1" aria-label="Next ai opponents">&#8250;</button></div></div>

@@ -71,15 +71,21 @@
     }
     if(names.length>100)return {loaded:false,errors:['Default Packs.txt lists more than 100 files.']};
     const results=await Promise.all(names.map(async name=>{try{return {name,pack:parse(await read(directory+'/'+encodeURIComponent(name)))};}catch(error){return {name,error:error.message};}}));
-    const packs=[],seenIds=new Set();for(const result of results){
+    // The bundled championship is always available immediately. The
+    // editable manifest adds further packs without replacing it.
+    const packs=(window.TRACKSHIFT_EMBEDDED_PACKS??[]).map(value=>validate(value)),embeddedIds=new Set(packs.map(pack=>pack.id.toLowerCase())),seenIds=new Set(embeddedIds);
+    let accepted=0;for(const result of results){
       if(result.error){errors.push(`${result.name}: ${result.error}`);continue;}
-      const key=result.pack.id.toLowerCase();if(seenIds.has(key)){errors.push(`${result.name}: duplicate pack ID ${result.pack.id}.`);continue;}
-      seenIds.add(key);packs.push(result.pack);
+      const key=result.pack.id.toLowerCase();if(embeddedIds.has(key)){accepted++;continue;} // Older manifests may still list the bundled file.
+      if(seenIds.has(key)){errors.push(`${result.name}: duplicate pack ID ${result.pack.id}.`);continue;}
+      seenIds.add(key);packs.push(result.pack);accepted++;
     }
-    // Keep the fallback if the list contains only failed entries. A genuinely
-    // empty manifest is intentional and can disable all built-in packs.
-    if(!packs.length && errors.length)return {loaded:false,errors};
-    window.TRACKSHIFT_OFFICIAL_PACKS=packs;return {loaded:true,count:packs.length,errors};
+    // Keep the existing catalogue if every listed external pack fails.
+    if(names.length && !accepted && errors.length)return {loaded:false,errors};
+    const previous=(window.TRACKSHIFT_OFFICIAL_PACKS??[]).map(value=>validate(value));
+    const changed=JSON.stringify(previous)!==JSON.stringify(packs);
+    if(changed)window.TRACKSHIFT_OFFICIAL_PACKS=packs;
+    return {loaded:true,count:packs.length,errors,changed};
   }
   function stringify(pack){const value=validate(pack);if(!UUID.test(value.id))throw Error('This older pack needs a UUID. Use Copy pack with new ID, then export the copy.');const text=JSON.stringify(value,null,2)+'\n';if(text.length>MAX_TEXT)throw Error('Pack is too large to export (maximum 2 million characters).');return text;}
   window.TrackPacks={createStore,official,parse,stringify,validate,loadOfficialManifest,newTrackId:id,PREFIX};

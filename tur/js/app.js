@@ -132,7 +132,7 @@
   $('slopeContrast').addEventListener('input',updateSlopeContrast);updateSlopeContrast();
   let world=new THREE.Group();scene.add(world);
   let runtime=null, road=null, kerbs=null,walls=null,fences=null,ground=null,sceneryLayer=null,debug=null,raceMarkers=null,checkpointMarkers=null,crossingArrows=null,boostLayer=null;
-  let editor=null,selection=null,gapMarkers=null,drive=null,garage=null,driveBuffers=null,library=null,quickSession=null,menuControls=null,menuPreview=null,previewDayLighting=null,defaultPacksLoading=false,editorAITest=null;
+  let editor=null,selection=null,gapMarkers=null,drive=null,garage=null,driveBuffers=null,library=null,quickSession=null,menuControls=null,menuPreview=null,previewDayLighting=null,defaultPacksLoading=false,editorAITest=null,garageReturnPage='tools';
   let editorPreviewEnvironment='default';$('editorEnvironment').value='default';
   const editorEnvironmentFor=track=>editorPreviewEnvironment==='default'?track.settings.environment:editorPreviewEnvironment;
   function updateGapVisibility() {
@@ -673,7 +673,7 @@
       if(temporary)message('Temporary race markers are in use for this test. The track code is unchanged.');
     }catch(error){restoreEditorAITest();$('editorAIStatus').textContent=error.message;message('Could not start AI test: '+error.message,true);}
   });
-  garage=TrackGarage.create({build:()=>drive.build,colour:()=>drive.colour,body:()=>drive.body,setBuild:value=>drive.setBuild(value),setColour:value=>drive.setColour(value),setBody:value=>drive.setBody(value),back:()=>showMenu('tools'),testDrive:()=>showMenu('race')});
+  garage=TrackGarage.create({build:()=>drive.build,colour:()=>drive.colour,body:()=>drive.body,setBuild:value=>drive.setBuild(value),setColour:value=>drive.setColour(value),setBody:value=>drive.setBody(value),back:()=>showMenu(garageReturnPage),testDrive:()=>showMenu('race')});
   const raycaster=new THREE.Raycaster();
   function pickSection(event) {
     if(drive.active || $('editorPanel').hidden || document.body.classList.contains('menu-mode'))return;
@@ -713,7 +713,7 @@
   window.addEventListener('resize',()=>{renderer.setSize(window.innerWidth,window.innerHeight);updateCameras();if(menuPreview)frameMenuPreview(menuPreview);});
   let lastTime=null;
   const animate=(now=0)=>{requestAnimationFrame(animate);const dt=lastTime===null?0:Math.max(0,(now-lastTime)/1000);lastTime=now;
-    const wasDriving=drive.active;drive.update(dt);if(!wasDriving)menuControls?.update(dt);
+    const wasDriving=drive.active;drive.update(dt);if(!wasDriving){menuControls?.update(dt);garage?.update(dt);}
     if(drive.active)quickSession?.nightSceneryLights?.update(drive.state,drive.camera,dt);
     renderer.render(scene,drive.active?drive.camera:menuPreview?.camera??camera);performanceDisplay.frame(now);};
   updateCameras();
@@ -883,6 +883,8 @@
     document.body.classList.add('menu-mode');if(page==='race' || page==='championship')document.body.classList.add('race-setup');else document.body.classList.remove('race-setup');$('mainMenu').hidden=false;updateGapVisibility();
     if(page==='garage')document.body.classList.add('garage-mode');else {document.body.classList.remove('garage-mode');garage.close();}
     $('menuHome').hidden=page!=='home';$('menuTools').hidden=page!=='tools';$('menuRace').hidden=page!=='race';$('menuTracks').hidden=page!=='tracks';$('menuPacks').hidden=page!=='packs';$('menuAI').hidden=page!=='ai';$('menuGarage').hidden=page!=='garage';$('menuChampionship').hidden=page!=='championship';$('menuOptions').hidden=page!=='options';
+    if(page==='home')garage.showHome();else garage.closeHome();
+    if(page==='race' || page==='championship')$(page==='race'?'menuRaceCarValue':'menuChampCarValue').textContent=`${TrackDrive.CAR_BODIES[drive.body]} · ${drive.build.label}`;
     const championship=championshipState?.active;$('menuContinueChampionship').hidden=!championship || championship.results.length>=championship.pack.tracks.length;
     if(page==='garage'){clearMenuPreview();garage.open();}
     if(page==='race'){refreshPackChoices('menuRacePack');refreshRaceChoices();showTrackPreview($('menuRaceTrack').value,'menuRaceStatus');}
@@ -893,7 +895,7 @@
     const champFocus=!$('menuChampSetup').hidden?($('menuChampStart').disabled?'menuChampPack':'menuChampStart'):(!$('menuChampContinue').hidden?'menuChampContinue':!$('menuChampNew').hidden?'menuChampNew':'menuChampBack');
     $(page==='race'?'menuRival':page==='tools'?'menuGarageButton':page==='ai'?'menuAIBack':page==='tracks'?'menuLibraryPack':page==='packs'?'menuPacksBack':page==='garage'?'garagePreset':page==='championship'?champFocus:page==='options'?'optionsCheckpointSound':'menuQuick').focus?.();
   }
-  function hideMenu(){menuControls?.reset();closeRaceChoice(false);garage.close();clearMenuPreview();document.body.classList.remove('menu-mode');document.body.classList.remove('garage-mode');document.body.classList.remove('race-setup');$('mainMenu').hidden=true;updateGapVisibility();}
+  function hideMenu(){menuControls?.reset();closeRaceChoice(false);garage.close();garage.closeHome();clearMenuPreview();document.body.classList.remove('menu-mode');document.body.classList.remove('garage-mode');document.body.classList.remove('race-setup');$('mainMenu').hidden=true;updateGapVisibility();}
   function option(value,label){const item=document.createElement('option');item.value=value;item.textContent=label;return item;}
   function savedTracks(){try{return library.store.list().tracks;}catch(error){return [];}}
   function refreshPackChoices(id){
@@ -1114,7 +1116,9 @@
     try{championshipState=championshipStore.discard(championshipState);championshipPending=null;championshipChoosingNew=false;refreshChampionship();$('menuChampStatus').textContent='Championship cleared. Personal bests are kept.';}
     catch(error){$('menuChampStatus').textContent='Could not clear championship: '+error.message;}
   });
-  $('menuGarageButton').addEventListener('click',()=>showMenu('garage'));
+  $('menuGarageButton').addEventListener('click',()=>{garageReturnPage='tools';showMenu('garage');});
+  $('menuRaceCar').addEventListener('click',()=>{garageReturnPage='race';showMenu('garage');});
+  $('menuChampCar').addEventListener('click',()=>{garageReturnPage='championship';showMenu('garage');});
   $('menuOptionsButton').addEventListener('click',()=>showMenu('options'));
   $('menuOptionsBack').addEventListener('click',()=>showMenu());
   $('menuToolsButton').addEventListener('click',()=>showMenu('tools'));$('menuToolsBack').addEventListener('click',()=>showMenu());
@@ -1124,6 +1128,18 @@
   $('menuEditPacks').addEventListener('click',()=>showMenu('packs'));$('menuPacksBack').addEventListener('click',()=>showMenu('tracks'));
   $('menuRaceBack').addEventListener('click',()=>showMenu());$('menuTracksBack').addEventListener('click',()=>showMenu('tools'));$('menuAIBack').addEventListener('click',()=>showMenu('tools'));
   $('menuRacePack').addEventListener('change',()=>{quickRaceChoiceChanged=true;refreshRaceChoices();showTrackPreview($('menuRaceTrack').value,'menuRaceStatus');});
+  $('menuRaceRandomize').addEventListener('click',()=>{
+    closeRaceChoice(false);
+    const ids=['menuRaceTrack','menuRaceSpecials','menuRaceDirection','menuRaceLighting','menuRaceEnvironment','menuOpponentCount'];
+    const choices=ids.map(id=>{
+      const select=$(id),options=Array.from(select.options??select.children??[]).filter(option=>!option.disabled && option.value && (id!=='menuRaceEnvironment' || option.value!=='default'));
+      return {id,options};
+    });
+    if(choices.some(choice=>!choice.options.length)){$('menuRaceStatus').textContent='Choose a track pack with available tracks before randomising.';return;}
+    for(const {id,options} of choices)$(id).value=options[Math.floor(Math.random()*options.length)].value;
+    quickRaceChoiceChanged=true;
+    showTrackPreview($('menuRaceTrack').value,'menuRaceStatus');
+  });
   $('menuAIPack').addEventListener('change',()=>{refreshRaceChoices('menuAITrack');showTrackPreview($('menuAITrack').value,'menuAIStatus');});
   $('menuRaceTrack').addEventListener('change',()=>{quickRaceChoiceChanged=true;showTrackPreview($('menuRaceTrack').value,'menuRaceStatus');});
   $('menuRaceDirection').addEventListener('change',()=>showTrackPreview($('menuRaceTrack').value,'menuRaceStatus'));
@@ -1233,7 +1249,7 @@
     setHint:value=>{if($('menuSetHint').textContent!==value)$('menuSetHint').textContent=value;},
     inputMethod:raceInputMethod,openSelect:openRaceChoice,selectionOpen:()=>!!raceChoice,selectionMove:moveRaceChoice,selectionConfirm:confirmRaceChoice,closeSelect:()=>closeRaceChoice(),
     fileHint:()=>{$($('menuPacks').hidden?'menuLibraryStatus':'menuPackStatus').textContent='Use the mouse or keyboard to open the file picker; browsers require a direct click or key press.';},
-    back:()=>{if(!$('menuHome').hidden)return;showMenu(!$('menuPacks').hidden?'tracks':!$('menuGarage').hidden || !$('menuAI').hidden || !$('menuTracks').hidden?'tools':'home');}
+    back:()=>{if(!$('menuHome').hidden)return;showMenu(!$('menuPacks').hidden?'tracks':!$('menuGarage').hidden?garageReturnPage:!$('menuAI').hidden || !$('menuTracks').hidden?'tools':'home');}
   });
   function syncFullscreen(){
     const active=!!(document.fullscreenElement || document.webkitFullscreenElement);
@@ -1274,14 +1290,14 @@
     else if(!$('menuTracks').hidden)refreshSavedChoices();
     else if(!$('menuChampionship').hidden)refreshChampionship();
   }
-  // file:// browsers usually block fetch of neighbouring files. The starter
-  // pack remains available there; hosted games load the editable manifest.
+  // The championship is always embedded; hosted games can also load the
+  // editable manifest of extra packs. file:// browsers may block that fetch.
   if(typeof window.fetch==='function' && /^https?:/i.test(document.baseURI??window.location?.href??'')){
     defaultPacksLoading=true;
     TrackPacks.loadOfficialManifest().then(result=>{
-      $('officialPacksStatus').textContent=result.errors.length?(result.loaded?'Some built-in packs could not be loaded: ':'Built-in pack list could not be loaded; the starter pack remains available. ')+result.errors.join(' · '):'';
-      if(result.loaded)refreshOfficialPackViews();
-    }).catch(error=>{$('officialPacksStatus').textContent='Could not load the built-in pack list; the starter pack remains available. '+error.message;}).finally(()=>{defaultPacksLoading=false;});
+      $('officialPacksStatus').textContent=result.errors.length?(result.loaded?'Some additional packs could not be loaded: ':'Additional pack list could not be loaded; TUR Championship remains available. ')+result.errors.join(' · '):'';
+      if(result.loaded && result.changed)refreshOfficialPackViews();
+    }).catch(error=>{$('officialPacksStatus').textContent='Could not load the additional pack list; TUR Championship remains available. '+error.message;}).finally(()=>{defaultPacksLoading=false;});
   }
   animate();
 })();
