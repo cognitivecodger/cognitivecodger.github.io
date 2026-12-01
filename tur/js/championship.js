@@ -2,6 +2,8 @@
 (function(){
   'use strict';
   const KEY='trackshift.championship.v1',POINTS=[10,8,6,5,4,3,2,1];
+  const UPGRADE_COSTS=Object.freeze([120,260]);
+  const reward=rank=>150+(rank===1?30:rank===2?20:rank===3?10:0);
   const validTime=value=>Number.isFinite(value) && value>=0;
   function options(value){
     if(!value || !Number.isInteger(value.opponents) || value.opponents<1 || value.opponents>7 || !['easy','normal','hard'].includes(value.difficulty) || ![1,3,5].includes(value.laps) || !['normal','reverse','random'].includes(value.direction))throw Error('Invalid championship race settings.');
@@ -59,13 +61,18 @@
       const pack=window.TrackPacks.validate(a.pack),settings=options(a.settings);
       if(a.results.length>pack.tracks.length)throw Error('Too many championship results.');
       const results=a.results.map(r=>result(r,settings.opponents+1)),races=validatePlan(a.races,pack,settings);
-      return {version:1,active:{pack,settings,results,races},bests};
+      // Earlier championship saves predate credits. Credit completed races
+      // once on read; the next save persists the migrated balance.
+      const credits=a.credits===undefined?results.reduce((sum,r)=>sum+reward(r.finishers.find(f=>f.player).rank),0):a.credits;
+      const upgrades=a.upgrades??{engine:0,tyres:0};
+      if(!Number.isSafeInteger(credits)||credits<0 || !upgrades || !['engine','tyres'].every(key=>Number.isInteger(upgrades[key])&&upgrades[key]>=0&&upgrades[key]<=2))throw Error('Invalid championship upgrade progress.');
+      return {version:1,active:{pack,settings,results,races,credits,upgrades:{engine:upgrades.engine,tyres:upgrades.tyres}},bests};
     }
     function read(){const raw=available().getItem(KEY);if(raw===null)return {version:1,active:null,bests:[]};try{return validate(JSON.parse(raw));}catch(error){throw Error('Could not read championship progress: '+error.message);}}
     function write(state){const text=JSON.stringify(state);available().setItem(KEY,text);return JSON.parse(text);}
     function start(state,pack,settings){
       if(state.active && state.active.results.length<state.active.pack.tracks.length)throw Error('Continue or discard the current championship first.');
-      const snapshot=window.TrackPacks.validate(pack),resolved=options(settings),active={pack:snapshot,settings:resolved,results:[],races:racePlan(snapshot,resolved,random)};return write({...state,active});
+      const snapshot=window.TrackPacks.validate(pack),resolved=options(settings),active={pack:snapshot,settings:resolved,results:[],races:racePlan(snapshot,resolved,random),credits:0,upgrades:{engine:0,tyres:0}};return write({...state,active});
     }
     function finish(state,entry){
       const active=state.active,index=active?.results.length;
@@ -73,10 +80,18 @@
       const race=result(entry,active.settings.opponents+1),player=race.finishers.find(item=>item.player),key=bestKey(active.pack.tracks[index],{...active.settings,direction:active.races[index].direction},race.mode);
       const lap=race.mode==='lap' && race.laps.length?Math.min(...race.laps):null,previous=state.bests.find(item=>item.key===key);
       const best={key,race:previous?Math.min(previous.race,player.time):player.time,lap:lap===null?(previous?.lap??null):previous?.lap==null?lap:Math.min(previous.lap,lap)};
-      return write({version:1,active:{...active,results:[...active.results,race]},bests:[...state.bests.filter(item=>item.key!==key),best]});
+      return write({version:1,active:{...active,credits:(active.credits??0)+reward(player.rank),results:[...active.results,race]},bests:[...state.bests.filter(item=>item.key!==key),best]});
+    }
+    function purchase(state,kind){
+      const active=state.active;if(!active || !['engine','tyres'].includes(kind))throw Error('Choose an available championship upgrade.');
+      if(active.results.length===0 || active.results.length>=active.pack.tracks.length)throw Error('Upgrades are available between championship races.');
+      const upgrades=active.upgrades??{engine:0,tyres:0},stage=upgrades[kind],price=UPGRADE_COSTS[stage];
+      if(price===undefined)throw Error('This component is already at the maximum stage.');
+      if(active.credits<price)throw Error('Not enough championship credits.');
+      return write({...state,active:{...active,credits:active.credits-price,upgrades:{...upgrades,[kind]:stage+1}}});
     }
     function discard(state){return write({...state,active:null});}
-    return {read,start,finish,discard};
+    return {read,start,finish,purchase,discard};
   }
-  window.TrackChampionship={createStore,standings,bestKey,POINTS};
+  window.TrackChampionship={createStore,standings,bestKey,POINTS,UPGRADE_COSTS,reward};
 })();

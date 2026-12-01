@@ -132,6 +132,46 @@
     const doc=read(code),parts=doc.autoClose?doc.parts.slice(0,-1):[...doc.parts];
     if(on)parts.push(closeToken(doc.closeParams));return parts.join('|');
   }
+  // Rotate authored sections while keeping each section's metadata attached.
+  // TS2's origin is always (0,0), so the selected pose becomes the new origin.
+  function setFirstSection(code,index,current=null) {
+    const doc=read(code),runtime=current??window.TS2.build(code);
+    if(!Number.isInteger(index) || index<=0 || !doc.sections[index])throw Error('Select an authored section after section 1.');
+    if(runtime.pieces.some(piece=>piece.isClose) && Object.keys(doc.closeParams).length)
+      throw Error('The auto-close connector has its own settings or markers. Move them to an authored section before changing the first piece.');
+    const pose=runtime.pieces[index].start,previous=runtime.pieces[index-1];
+    const start={AA:pose.yaw,AH:pose.height,TW:pose.width,ST:pose.surface,ES:previous.edgeSetting??'default',
+      BL:pose.bankLeft??0,BR:pose.bankRight??0,BC:pose.bankCurve??runtime.settings.bankCurve,BF:pose.bankFlat??0};
+    const sections=doc.sections.map(section=>({...section.params}));
+    // The old start may specify material/edge settings which are inherited by
+    // section 1. Reinstate them when that section moves into the middle.
+    if(sections[0].ST===undefined)sections[0].ST=doc.start.ST??'road';
+    if(sections[0].ES===undefined)sections[0].ES=doc.start.ES??'default';
+    const tail=doc.parts.slice(doc.sections.at(-1).at+1,doc.autoClose?-1:undefined);
+    const parts=[doc.parts[0],doc.parts[1],token(start),...sections.slice(index).map(token),...sections.slice(0,index).map(token),...tail];
+    if(doc.autoClose)parts.push(closeToken(doc.closeParams));
+    const result=parts.join('|');window.TS2.build(result,runtime.settings);return result;
+  }
+  function firstSectionMayReshape(runtime,index,result) {
+    if(runtime.pieces.some(piece=>piece.isClose))return true;
+    const first=runtime.pieces[0].start,last=runtime.pieces.at(-1).end;
+    const different=(a,b)=>Math.abs((a??0)-(b??0))>1e-5;
+    if(Math.hypot(first.x-last.x,first.y-last.y,first.z-last.z)>1e-5 ||
+      Math.abs(((last.yaw-first.yaw+540)%360)-180)>1e-5 || different(first.width,last.width) ||
+      ['bankLeft','bankRight','bankCurve','bankFlat'].some(key=>different(first[key],last[key])))return true;
+    const next=window.TS2.build(result,runtime.settings),offset=runtime.pieces[index].start;
+    if(next.pieces.length!==runtime.pieces.length)return true;
+    for(let i=0;i<next.pieces.length;i++){
+      const old=runtime.pieces[(i+index)%runtime.pieces.length],piece=next.pieces[i];
+      if(piece.poses.length!==old.poses.length)return true;
+      for(let j=0;j<piece.poses.length;j++){
+        const a=piece.poses[j],b=old.poses[j];
+        if(different(a.x,b.x-offset.x) || different(a.z,b.z-offset.z) ||
+          ['y','width','bankLeft','bankRight','bankCurve','bankFlat','extraLeft','extraRight'].some(k=>different(a[k],b[k])))return true;
+      }
+    }
+    return window.TrackRace.plan(runtime).valid && !window.TrackRace.plan(next).valid;
+  }
   function multiChange(code,indices,staged,current=null) {
     const doc=read(code),runtime=current??window.TS2.build(code),chosen=[...new Set(indices)].sort((a,b)=>a-b);
     if(chosen.length<2 || chosen.some(i=>!Number.isInteger(i) || !doc.sections[i]))throw Error('Select at least two authored sections.');
@@ -398,6 +438,7 @@
         'Automatic uses the track-wide buildings density; None prevents automatic placement on that side.';
       $('duplicateSection').disabled=!section || multiActive();$('splitSection').disabled=!section || multiActive();$('deleteSection').disabled=!section || doc.sections.length===1 || multiActive();
       $('insertBeforeSection').disabled=multiActive();$('insertSection').disabled=multiActive();$('setupLapRace').disabled=multiActive();$('clearRace').disabled=multiActive();
+      $('setFirstSection').disabled=!section || selected===0 || multiActive();
       $('previousSection').disabled=selected===0;$('nextSection').disabled=selected>=runtime.pieces.length-1;
       $('autoClose').checked=runtime.autoClose;
       const course=window.TrackRace.plan(runtime,null,$('raceDirection').value==='reverse'?-1:1);$('raceSetupSummary').textContent=course.message;
@@ -630,6 +671,15 @@
     });
     $('previousSection').addEventListener('click',()=>select(Math.max(0,selected-1),multiMode));$('nextSection').addEventListener('click',()=>select(Math.min(runtime.pieces.length-1,selected+1),multiMode));
     $('insertBeforeSection').addEventListener('click',()=>perform('insertBefore'));$('insertSection').addEventListener('click',()=>perform('insert'));$('duplicateSection').addEventListener('click',()=>perform('duplicate'));$('splitSection').addEventListener('click',()=>perform('split'));
+    $('setFirstSection').addEventListener('click',()=>{
+      cancelDeletion();try{
+        checkDraft();if(!editable() || selected===0 || multiActive())return;
+        if(Object.keys(staged).length)throw Error('Apply or discard staged multi-section changes first.');
+        const result=setFirstSection(runtime.code,selected,runtime);
+        if(firstSectionMayReshape(runtime,selected,result) && typeof window.confirm==='function' && !window.confirm('Moving this section may change the layout or invalidate race markers. Auto-close, if present, is recalculated. Continue?'))return;
+        if(commit(result,0))host.message('Selected section is now section 1. You can undo this change.');
+      }catch(error){host.message(error.message,true);}
+    });
     $('deleteSection').addEventListener('click',requestDeletion);$('confirmDeleteSection').addEventListener('click',confirmDeletion);
     $('cancelDeleteSection').addEventListener('click',()=>{cancelDeletion();$('deleteSection').focus?.();});
     for(const id of ['code','editorPanel','trackSettingsPanel'])$(id).addEventListener('input',cancelDeletion);
@@ -722,5 +772,5 @@
     fillTemplates();if(templateLoadError)$('templateStatus').textContent='The saved template library could not be read; it has not been changed.';
     return {accept,select,resetHistory,snapshotState,restoreState,cancelPendingDeletion:cancelDeletion,get selectedIndex(){return selected;},get hasDraft(){return pending();}};
   }
-  window.TrackEditor={read,change,multiChange,combineSections,captureTemplate,insertTemplate,closing,globals,raceSetup,create};
+  window.TrackEditor={read,change,multiChange,combineSections,captureTemplate,insertTemplate,setFirstSection,closing,globals,raceSetup,create};
 })();

@@ -307,6 +307,11 @@
     // Optional arcade difficulty tuning scales forward engine pull only;
     // braking, reverse, top speed, traction and collision stay physical.
     const accelerationMultiplier=Number.isFinite(options.accelerationMultiplier)?clamp(options.accelerationMultiplier,.5,1.25):1;
+    // Championship stages are per-race modifiers; base garage components and
+    // all AI difficulty multipliers remain unchanged outside that event.
+    const stage=value=>Number.isInteger(value)?clamp(value,0,2):0;
+    const upgrades={engine:stage(options.upgrades?.engine),tyres:stage(options.upgrades?.tyres)};
+    const engineUpgrade=1+upgrades.engine*.04,tyreUpgrade=1+upgrades.tyres*.04;
     const speedMultiplier=Number.isFinite(options.speedMultiplier)?clamp(options.speedMultiplier,.1,3):1;
     const maxSpeed=build.engine.maxSpeed*speedMultiplier;
     // Keep the same drag at the same fraction of top speed so a raised AI
@@ -830,12 +835,12 @@
           }
           if(contact.hit.surface==='mud')mudSupported++;
           const tyres=tyreResponse(build.tyres,contact.hit.surface);
-          const traction=(contact.hit.grip??1)*tyres.grip;
+          const traction=(contact.hit.grip??1)*tyres.grip*tyreUpgrade;
           dragSum+=(contact.hit.drag??0)*tyres.drag;
-          const cornerGrip=(contact.hit.lateralGrip??contact.hit.grip??1)*tyres.lateralGrip;
-          lateralSum+=cornerGrip;brakeSum+=(contact.hit.brakeGrip??1)*tyres.brakeGrip;
+          const cornerGrip=(contact.hit.lateralGrip??contact.hit.grip??1)*tyres.lateralGrip*tyreUpgrade;
+          lateralSum+=cornerGrip;brakeSum+=(contact.hit.brakeGrip??1)*tyres.brakeGrip*tyreUpgrade;
           if(contact.name[0]==='F'){frontLoaded++;frontGrip+=cornerGrip;frontPull+=traction;if(contact.hit.surface==='mud')frontMud++;}
-          else{rearLoaded++;rearGrip+=cornerGrip;rearPull+=traction;rearBrake+=(contact.hit.brakeGrip??1)*tyres.brakeGrip;if(contact.hit.surface==='mud')rearMud++;}
+          else{rearLoaded++;rearGrip+=cornerGrip;rearPull+=traction;rearBrake+=(contact.hit.brakeGrip??1)*tyres.brakeGrip*tyreUpgrade;if(contact.hit.surface==='mud')rearMud++;}
         }
         if(supported)grade/=supported;
         if(hasBankContact){
@@ -868,8 +873,8 @@
         const donutSpeed=clamp(6/(1+drag*.35),1.5,6)*Math.max(.3,power);
         // Mud uses the selected engine's low-speed reverse pull. The reverse
         // speed cap stays unchanged; direction changes still brake first.
-        const reversePull=mudSupported?build.engine.acceleration:7;
-        const enginePull=throttle<0?reversePull:build.engine.acceleration*accelerationMultiplier;
+        const reversePull=mudSupported?build.engine.acceleration*engineUpgrade:7;
+        const enginePull=throttle<0?reversePull:build.engine.acceleration*accelerationMultiplier*engineUpgrade;
         // Each axle has a finite sideways acceleration budget. The driven
         // tyres share that budget with engine pull: FWD runs out of steering
         // grip first; RWD loses rear support first; 4WD spreads the work.
@@ -902,7 +907,7 @@
             pull+=direction*clamp(desired-natural,0,build.engine.acceleration*power*drivenMud);
           }
         }
-        const boostPush=build.engine.acceleration*accelerationMultiplier*(window.TrackBoost?.ACCELERATION_GAIN??.5)*boostLevel;
+        const boostPush=build.engine.acceleration*accelerationMultiplier*engineUpgrade*(window.TrackBoost?.ACCELERATION_GAIN??.5)*boostLevel;
         speed+=(pull+hillAcceleration+(directionBrake || serviceBrake || handbrake?0:boostPush))*dt;
         const handbrakeForce=turning?(poweredTurn?1+9*clamp((Math.abs(speed)-donutSpeed)/3,0,1):10):24;
         const pedalBrake=directionBrake?(throttle<0?19:16)*power*brakeGrip:0;
@@ -1086,7 +1091,7 @@
       return state;
     }
     reset();
-    return {state,advance,reset,recover,world,size,build,section:index,get recoveryPoint(){return lastRoad?{...lastRoad.point}:null;},get recoverySection(){return lastRoad?.pieceIndex??null;},get recoveryReason(){return recoveryReason;}};
+    return {state,advance,reset,recover,world,size,build,upgrades:Object.freeze({...upgrades}),section:index,get recoveryPoint(){return lastRoad?{...lastRoad.point}:null;},get recoverySection(){return lastRoad?.pieceIndex??null;},get recoveryReason(){return recoveryReason;}};
   }
   window.TrackVehicle={CONFIG,CORNERS,ENGINES,TYRES,SUSPENSIONS,DRIVETRAINS,STEERINGS,STEERING_ASSISTS,PRESETS,resolveBuild,tyreResponse,dimensions,makeWorld,create,mount,wheelMotion};
 })();

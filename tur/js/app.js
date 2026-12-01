@@ -133,6 +133,9 @@
   let world=new THREE.Group();scene.add(world);
   let runtime=null, road=null, kerbs=null,walls=null,fences=null,ground=null,sceneryLayer=null,debug=null,raceMarkers=null,checkpointMarkers=null,crossingArrows=null,boostLayer=null;
   let editor=null,selection=null,gapMarkers=null,drive=null,garage=null,driveBuffers=null,library=null,quickSession=null,menuControls=null,menuPreview=null,previewDayLighting=null,defaultPacksLoading=false,editorAITest=null,garageReturnPage='tools';
+  let lamppostsEnabled=false,lamppostShadows=false;
+  try{const saved=JSON.parse(window.localStorage.getItem('tur.lampposts.v1'));if(saved?.version===1){lamppostsEnabled=saved.enabled===true;lamppostShadows=saved.shadows===true;}}catch(error){}
+  $('optionsLampposts').checked=lamppostsEnabled;$('optionsLampShadows').checked=lamppostShadows;$('optionsLampShadows').disabled=!lamppostsEnabled;
   let editorPreviewEnvironment='default';$('editorEnvironment').value='default';
   const editorEnvironmentFor=track=>editorPreviewEnvironment==='default'?track.settings.environment:editorPreviewEnvironment;
   function updateGapVisibility() {
@@ -210,7 +213,7 @@
   function disposeLayer(obj) {
     if(!obj)return;
     const geometries=new Set(),materials=new Set();
-    obj.traverse(c=>{if(c.geometry)geometries.add(c.geometry); if(c.material){(Array.isArray(c.material)?c.material:[c.material]).forEach(m=>materials.add(m));}});
+    obj.traverse(c=>{if(c.geometry)geometries.add(c.geometry); if(c.material){(Array.isArray(c.material)?c.material:[c.material]).forEach(m=>materials.add(m));}c.shadow?.dispose?.();});
     geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
     if(obj.parent)obj.parent.remove(obj);
   }
@@ -262,7 +265,7 @@
       const mesh=new THREE.Mesh(geometry,material);mesh.name=name;mesh.receiveShadow=night;return mesh;
     }catch(error){geometry.dispose();material?.dispose();throw error;}
   }
-  function makeNightSceneryLights(placements){
+  function makeNightSceneryLights(placements,roadFixtures=[]){
     const group=new THREE.Group();group.name='Night scenery lights';
     const stands=[],towers=[],point=(p,x,z)=>({x:p.x+p.lx*x+p.fx*z,z:p.z+p.lz*x+p.fz*z});
     for(const p of placements){
@@ -277,6 +280,11 @@
     // the camera view, including those far from the player when zoomed out.
     const lamps=Array.from({length:Math.min(12,stands.length)},()=>{const lamp=new THREE.SpotLight(0xffe6ad,0,15,.8,.6,1.3),target=new THREE.Object3D();lamp.name='Bleacher spotlight';lamp.target=target;group.add(lamp,target);return lamp;});
     const glows=Array.from({length:Math.min(6,towers.length)},()=>{const lamp=new THREE.PointLight(0xffc257,0,10,1.5);lamp.name='Tower window glow';group.add(lamp);return lamp;});
+    const roadLights=Array.from({length:Math.min(8,roadFixtures.length)},(_,i)=>{
+      const lamp=new THREE.SpotLight(0xffe4a7,0,22,.75,.65,1.4),target=new THREE.Object3D();lamp.name='Lamppost spotlight';lamp.target=target;
+      lamp.castShadow=lamppostShadows && i<2;if(lamp.shadow){lamp.shadow.mapSize?.set(512,512);lamp.shadow.camera.far=25;lamp.shadow.bias=-.0005;}
+      group.add(lamp,target);return lamp;
+    });
     let elapsed=Infinity;
     function update(state,camera,dt=0){
       if(!state)return;elapsed+=dt;if(elapsed<.25)return;elapsed=0;
@@ -296,18 +304,19 @@
         for(const slot of slots){const p=chosen.includes(slot.nightFixture)?slot.nightFixture:pending.shift();slot.nightFixture=p??null;slot.intensity=p?light:0;
           if(p){slot.position.set(p.x,p.y,p.z);if(slot.target)slot.target.position.set(p.tx,p.ty,p.tz);}}}
       assign(lamps,spotCandidates,5);assign(glows,towerCandidates,.8);
+      assign(roadLights,nearest(roadFixtures).slice(0,roadLights.length).map(entry=>entry.item),5);
     }
     return {group,update};
   }
-  function attachNightScenery(scenery,mesh){
+  function attachNightScenery(scenery,mesh,roadFixtures=[]){
     if(scenery.nightWindows?.triangles){const geometry=scenery.nightWindows.geometry();let material;try{material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,toneMapped:false});const windows=new THREE.Mesh(geometry,material);windows.name='Illuminated tower windows';mesh.add(windows);}catch(error){geometry.dispose();material?.dispose();throw error;}}
-    const lights=makeNightSceneryLights(scenery.placements);mesh.add(lights.group);return lights;
+    const lights=makeNightSceneryLights(scenery.placements,roadFixtures);mesh.add(lights.group);return lights;
   }
   // Count the generated visual track, not collision meshes, dynamic cars or
   // renderer draw calls. Hidden/static layers and markings remain in the total.
   function trackTriangleCount(){
     let total=0;
-    for(const root of [road,kerbs,walls,fences,ground,sceneryLayer,raceMarkers,checkpointMarkers,crossingArrows])root?.traverse(node=>{
+    for(const root of [road,kerbs,walls,fences,ground,sceneryLayer,world?.children.find(child=>child.name==='Elevated supports'),world?.children.find(child=>child.name==='Lampposts'),raceMarkers,checkpointMarkers,crossingArrows,boostLayer])root?.traverse(node=>{
       const geometry=node.geometry;if(!geometry || node.isLine || node.isLineSegments)return;
       const position=geometry.attributes?.position,index=geometry.index;
       const count=index?(index.count??index.array?.length??0):(position?.count??(position?.array?.length??0)/(position?.itemSize??3));
@@ -371,9 +380,21 @@
       const environment=quickSession?.environment??editorEnvironmentFor(nextRuntime);
       const terrain=TrackTerrain.generate(nextRuntime,{road:gm,kerbs:features.kerbs,walls:features.walls},{environment});
       nextBuffers={road:gm,kerbs:features.kerbs,walls:features.walls,fenceCollision:features.fenceCollision,ground:terrain.ground,cuttings:terrain.cuttings,portalkerb:terrain.portalkerb};
-      if(TrackScenery.enabled(nextRuntime,{environment})){const scenery=TrackScenery.generate(nextRuntime,terrain,{sideMode:$('sideMode').value,night:quickSession?.night===true,environment});TrackTerrain.applyPonds(terrain,scenery.ponds,nextRuntime.settings);nextBuffers.ground=terrain.ground;nextScenery=meshFrom(scenery.visual,'Trackside scenery');nextScenery.userData={placements:scenery.placements,tyreStacks:scenery.tyreStacks,ponds:scenery.ponds,trees:scenery.trees,forests:scenery.forests,rocks:scenery.rocks,bushes:scenery.bushes,cityBuildings:scenery.cityBuildings,stats:scenery.stats};nextWorld.add(nextScenery);nextBuffers.scenery=scenery.collision;nextBuffers.sceneryVisual=scenery.visual;
+      const piers=TrackScenery.elevatedSupports(nextRuntime,terrain,gm);nextBuffers.elevatedSupports=piers.collision;
+      if(piers.visual.triangles){const mesh=meshFrom(piers.visual,'Elevated supports');mesh.userData={sites:piers.sites};nextWorld.add(mesh);}
+      let scenery=null;
+      if(TrackScenery.enabled(nextRuntime,{environment})){scenery=TrackScenery.generate(nextRuntime,terrain,{sideMode:$('sideMode').value,night:quickSession?.night===true,environment,supportSites:piers.sites});TrackTerrain.applyPonds(terrain,scenery.ponds,nextRuntime.settings);nextBuffers.ground=terrain.ground;nextScenery=meshFrom(scenery.visual,'Trackside scenery');nextScenery.userData={placements:scenery.placements,tyreStacks:scenery.tyreStacks,ponds:scenery.ponds,trees:scenery.trees,forests:scenery.forests,rocks:scenery.rocks,bushes:scenery.bushes,cityBuildings:scenery.cityBuildings,stats:scenery.stats};nextWorld.add(nextScenery);nextBuffers.scenery=scenery.collision;nextBuffers.sceneryVisual=scenery.visual;
         if(!quickSession)addTreeAreaBoundaries(nextWorld,scenery.forests,terrain.height);
-        if(quickSession?.night)nextNightSceneryLights=attachNightScenery(scenery,nextScenery);
+      }
+      const lampData=lamppostsEnabled?TrackScenery.lampposts(nextRuntime,terrain,{...scenery,supportSites:piers.sites}):null;
+      if(lampData){const group=new THREE.Group();group.name='Lampposts';group.userData={sites:lampData.sites,fixtures:lampData.fixtures};nextWorld.add(group);
+        if(lampData.visual.triangles)group.add(meshFrom(lampData.visual,'Lamppost models'));
+        if(lampData.bulbs.triangles)group.add(quickSession?.night?raceMeshFrom(lampData.bulbs,'Lamppost bulbs',false):meshFrom(lampData.bulbs,'Lamppost bulbs'));
+        nextBuffers.lampposts=lampData.collision;
+      }
+      if(quickSession?.night){
+        if(scenery)nextNightSceneryLights=attachNightScenery(scenery,nextScenery,lampData?.fixtures??[]);
+        else if(lampData?.fixtures.length){nextNightSceneryLights=makeNightSceneryLights([],lampData.fixtures);nextWorld.add(nextNightSceneryLights.group);}
       }
       nextRaceMarkers=raceMeshFrom(TrackGeometry.generateRaceMarkers(nextRuntime,gm,'startFinish',drive?.direction??1),'Race markers');nextWorld.add(nextRaceMarkers);
       nextCheckpointMarkers=raceMeshFrom(TrackGeometry.generateRaceMarkers(nextRuntime,gm,'checkpoints',drive?.direction??1),'Checkpoint markings');nextWorld.add(nextCheckpointMarkers);
@@ -424,6 +445,7 @@
   }
   function updateLayersVisibility() {
     if(road)road.visible=$('showRoad').checked;
+    const piers=world?.children.find(child=>child.name==='Elevated supports');if(piers)piers.visible=$('showRoad').checked;
     if(crossingArrows)crossingArrows.visible=$('showRoad').checked;
     if(boostLayer)boostLayer.visible=$('showRoad').checked && (!drive?.active || (quickSession?quickSession.specials:$('editorBoostMode').value==='specials'));
     if(kerbs)kerbs.visible=$('showKerbs').checked;
@@ -435,13 +457,44 @@
     if(debug)debug.visible=$('showDebug').checked;
     updateRaceVisibility();
     updateWireframe();
+    updateEditorTriangleCount();
+  }
+  function updateEditorTriangleCount(){
+    $('editorTriangleCount').textContent=trackTriangleCount().toLocaleString();
+    const terrain=driveBuffers?(driveBuffers.ground?.triangles??0)+(driveBuffers.cuttings?.triangles??0)+(driveBuffers.portalkerb?.triangles??0):0;
+    $('editorTerrainTriangleCount').textContent=terrain.toLocaleString();
+  }
+  // Draw the actual generated ground triangles over the solid mesh, without
+  // modifying its material, collision buffers, or the other wireframe mode.
+  function updateGroundMesh(){
+    const grass=ground?.children.find(child=>child.name==='Grass');if(!grass)return;
+    let lines=grass.children.find(child=>child.name==='Terrain mesh edges');
+    if(lines && !$('showGroundMesh').checked){disposeLayer(lines);return;}
+    if(!lines && $('showGroundMesh').checked && !drive?.active){
+      let geometry,material;
+      try{
+        const original=grass.geometry,position=original.attributes.position,values=position.array,stride=position.itemSize??3,index=original.index?.array;
+        const count=index?.length??Math.floor(values.length/stride),triangles=Math.floor(count/3),edges=new Float32Array(triangles*18);
+        let offset=0;for(let i=0;i<triangles;i++){
+          const vertices=[0,1,2].map(j=>index?index[i*3+j]:i*3+j);
+          for(const vertex of [vertices[0],vertices[1],vertices[1],vertices[2],vertices[2],vertices[0]]){
+            const p=vertex*stride;edges[offset++]=values[p];edges[offset++]=values[p+1];edges[offset++]=values[p+2];
+          }
+        }
+        geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(edges,3));
+        material=new THREE.LineBasicMaterial({color:0x58eaff,transparent:true,opacity:.85,depthWrite:false});
+        lines=new THREE.LineSegments(geometry,material);lines.name='Terrain mesh edges';lines.isLineSegments=true;lines.position.y=.025;lines.renderOrder=4;grass.add(lines);
+      }catch(error){geometry?.dispose();material?.dispose();$('showGroundMesh').checked=false;message('Could not display the terrain mesh: '+error.message,true);return;}
+    }
+    if(lines)lines.visible=$('showGroundMesh').checked && !drive?.active;
   }
   function updateWireframe() {
     const enabled=$('showWireframe').checked;$('driveWireframe').checked=enabled;
-    for(const layer of [road,kerbs,walls,fences])if(layer){
+    for(const layer of [road,kerbs,walls,fences,world?.children.find(child=>child.name==='Elevated supports')])if(layer){
       for(const material of (Array.isArray(layer.material)?layer.material:[layer.material]))if(material && material.wireframe!==enabled){material.wireframe=enabled;material.needsUpdate=true;}
     }
     const selectedSurface=selection?.children.find(child=>child.name==='Selection surface');if(selectedSurface)selectedSurface.visible=!enabled;
+    updateGroundMesh();
   }
   function updateRaceVisibility() {
     if(raceMarkers)raceMarkers.visible=$('showStartFinish').checked;
@@ -461,6 +514,7 @@
     world.add(lines,checkpoints,arrows);disposeLayer(raceMarkers);disposeLayer(checkpointMarkers);disposeLayer(crossingArrows);
     world.add(boosts);disposeLayer(boostLayer);boostLayer=boosts;driveBuffers.boostPads=TrackBoost.plan(runtime,direction);
     raceMarkers=lines;checkpointMarkers=checkpoints;crossingArrows=arrows;crossingArrows.visible=$('showRoad').checked;boostLayer.visible=$('showRoad').checked && (!drive?.active || (quickSession?quickSession.specials:$('editorBoostMode').value==='specials'));updateRaceVisibility();
+    updateEditorTriangleCount();
     $('raceSetupSummary').textContent=TrackRace.plan(runtime,driveBuffers.road,direction).message;
   }
   function restoreEditorAITest(){
@@ -604,6 +658,7 @@
   $('showTreeAreas').addEventListener('change',updateGapVisibility);
   ['showRoad','showKerbs','showWalls','showFences','showGround','showDebug'].forEach(id=>$(id).addEventListener('change',updateLayersVisibility));
   $('showWireframe').addEventListener('change',updateWireframe);
+  $('showGroundMesh').addEventListener('change',updateGroundMesh);
   $('driveWireframe').addEventListener('change',()=>{$('showWireframe').checked=$('driveWireframe').checked;updateWireframe();renderer.domElement.focus?.();});
   for(const [editorId,driveId] of [['showCheckpoints','driveShowCheckpoints'],['showStartFinish','driveShowStartFinish']]) {
     $(editorId).addEventListener('change',updateRaceVisibility);
@@ -652,8 +707,8 @@
   editor=TrackEditor.create({commit:(code,options)=>applyCode(false,code,options??shapeOptions()),select:highlight,message,isDriving:()=>drive?.active,
     sceneryPlacements:()=>sceneryLayer?.userData?.placements??[]});
   drive=TrackDrive.create({scene,canvas,performance:performanceDisplay,getTrack:()=>({runtime,buffers:driveBuffers}),boostEnabled:()=>quickSession?!!quickSession.specials:$('editorBoostMode').value==='specials',raceTrackName:()=>quickSession?.trackName,nightRace:()=>quickSession?.night===true,selected:()=>editor.selectedIndex,message,setDirection:setRaceDirection,buildChanged:build=>garage?.externalChange(build),compactRace:()=>['race','championship'].includes(quickSession?.returnPage),
-    championshipRace:()=>quickSession?.returnPage==='championship',championshipResult:recordChampionshipResult,championshipNext:nextChampionshipRace,
-    mode:active=>{performanceDisplay.setActive(active);if(active){editor.cancelPendingDeletion();library?.cancelPendingDeletion();road.visible=true;kerbs.visible=true;walls.visible=true;fences.visible=true;ground.visible=true;if(boostLayer)boostLayer.visible=quickSession?!!quickSession.specials:$('editorBoostMode').value==='specials';if(sceneryLayer)sceneryLayer.visible=true;debug.visible=false;updateGroundPreview();}else {restoreEditorAITest();updateLayersVisibility();}
+    championshipRace:()=>quickSession?.returnPage==='championship',championshipUpgrades:()=>championshipState?.active?.upgrades,championshipUpgradesAvailable:()=>{const a=championshipState?.active;return !!a && a.results.length>0 && a.results.length<a.pack.tracks.length && !championshipPending;},championshipOpenUpgrades:openChampionshipUpgrades,championshipResult:recordChampionshipResult,championshipNext:nextChampionshipRace,
+    mode:active=>{performanceDisplay.setActive(active);if(active){editor.cancelPendingDeletion();library?.cancelPendingDeletion();road.visible=true;const piers=world?.children.find(child=>child.name==='Elevated supports');if(piers)piers.visible=true;kerbs.visible=true;walls.visible=true;fences.visible=true;ground.visible=true;if(boostLayer)boostLayer.visible=quickSession?!!quickSession.specials:$('editorBoostMode').value==='specials';if(sceneryLayer)sceneryLayer.visible=true;debug.visible=false;updateGroundPreview();updateGroundMesh();}else {restoreEditorAITest();updateLayersVisibility();}
       if(selection)selection.visible=!active && !$('editorPanel').hidden;updateGapVisibility();drag=null;updateEditorOrientation();
       if(!active && quickSession?.started){const page=quickSession.returnPage??'race';restoreQuickSession();showMenu(page);return 'menu';}}});
   $('startEditorAI').addEventListener('click',()=>{
@@ -744,7 +799,7 @@
   const championshipStore=TrackChampionship.createStore(packStorage);
   let championshipState=null,championshipLoadError='',championshipPending=null,championshipDiscardPending=false,championshipChoosingNew=false;
   try{championshipState=championshipStore.read();}catch(error){championshipLoadError=error.message;}
-  let pendingPackDelete=null,pendingMenuTrackDelete=null;
+  let pendingPackDelete=null,pendingMenuTrackDelete=null,shopCategory='engine',shopStage=1;
   function localPacks(){try{return packStore.list();}catch(error){return [];}}
   function officialPacks(){try{return TrackPacks.official();}catch(error){return [];}}
   function getPack(source,id){return source==='official'?officialPacks().find(pack=>pack.id===id):source==='local'?packStore.read(id):null;}
@@ -810,8 +865,17 @@
       const night=nightOverride??(statusId==='menuRaceStatus' && $('menuRaceLighting').value==='night');
       const terrain=TrackTerrain.generate(track,{road:gm,kerbs:features.kerbs,walls:features.walls},{environment});
       group.add(meshFrom(features.kerbs,'Kerbs'));group.add(meshFrom(features.walls,'Walls'));group.add(meshFrom(features.fences,'Fences'));
-      const scenery=TrackScenery.enabled(track,{environment})?TrackScenery.generate(track,terrain,{sideMode:'auto',environment,night}):null;let nightLights=null;
-      if(scenery){TrackTerrain.applyPonds(terrain,scenery.ponds,track.settings);const mesh=meshFrom(scenery.visual,'Trackside scenery');group.add(mesh);if(night)nightLights=attachNightScenery(scenery,mesh);}
+      const piers=TrackScenery.elevatedSupports(track,terrain,gm);if(piers.visual.triangles){const mesh=meshFrom(piers.visual,'Elevated supports');mesh.userData={sites:piers.sites};group.add(mesh);}
+      const scenery=TrackScenery.enabled(track,{environment})?TrackScenery.generate(track,terrain,{sideMode:'auto',environment,night,supportSites:piers.sites}):null;let nightLights=null;
+      let sceneryMesh=null;
+      if(scenery){TrackTerrain.applyPonds(terrain,scenery.ponds,track.settings);sceneryMesh=meshFrom(scenery.visual,'Trackside scenery');group.add(sceneryMesh);}
+      const lampData=lamppostsEnabled?TrackScenery.lampposts(track,terrain,{...scenery,supportSites:piers.sites}):null;
+      if(lampData){const lamps=new THREE.Group();lamps.name='Lampposts';lamps.userData={sites:lampData.sites,fixtures:lampData.fixtures};group.add(lamps);
+        if(lampData.visual.triangles)lamps.add(meshFrom(lampData.visual,'Lamppost models'));
+        if(lampData.bulbs.triangles)lamps.add(night?raceMeshFrom(lampData.bulbs,'Lamppost bulbs',false):meshFrom(lampData.bulbs,'Lamppost bulbs'));
+      }
+      if(night){if(scenery)nightLights=attachNightScenery(scenery,sceneryMesh,lampData?.fixtures??[]);
+        else if(lampData?.fixtures.length){nightLights=makeNightSceneryLights([],lampData.fixtures);group.add(nightLights.group);}}
       const grass=meshFrom(terrain.ground,'Grass');grass.castShadow=false;group.add(grass);addLavaSurface(group,terrain);addGrassCoverShadow(group,terrain);group.add(meshFrom(terrain.cuttings,'Soil cuttings'));
       if(terrain.portalkerb.triangles)group.add(meshFrom(terrain.portalkerb,'Grass cover kerbs'));
       const previewDirection=statusId==='menuRaceStatus' && $('menuRaceDirection').value==='reverse'?-1:1;
@@ -819,7 +883,7 @@
       group.add(raceMeshFrom(TrackGeometry.generateRaceMarkers(track,gm,'startFinish',previewDirection),'Preview start / finish',night));
       group.add(raceMeshFrom(TrackGeometry.generateRaceMarkers(track,gm,'checkpoints',previewDirection),'Preview checkpoints',night));
       group.add(raceMeshFrom(TrackGeometry.generateCrossingArrows(track,gm,previewDirection),'Preview crossroad arrows',night));
-      const preview={group,runtime:track,camera:new THREE.OrthographicCamera(-1,1,1,-1,.3,100000),night,nightLights};
+      const preview={group,runtime:track,camera:new THREE.OrthographicCamera(-1,1,1,-1,.3,100000),night,nightLights,doc,statusId,environment};
       frameMenuPreview(preview);scene.add(group);
       if(menuPreview)disposeLayer(menuPreview.group);else if(world)world.visible=false;
       menuPreview=preview;setPreviewNight(night);frameShadows({road:gm,kerbs:features.kerbs,walls:features.walls,ground:terrain.ground,cuttings:terrain.cuttings,...(scenery?{scenery:scenery.visual}:{})});
@@ -881,9 +945,10 @@
       if(menuPreview?.night)clearMenuPreview();
     }
     document.body.classList.add('menu-mode');if(page==='race' || page==='championship')document.body.classList.add('race-setup');else document.body.classList.remove('race-setup');$('mainMenu').hidden=false;updateGapVisibility();
-    if(page==='garage')document.body.classList.add('garage-mode');else {document.body.classList.remove('garage-mode');garage.close();}
-    $('menuHome').hidden=page!=='home';$('menuTools').hidden=page!=='tools';$('menuRace').hidden=page!=='race';$('menuTracks').hidden=page!=='tracks';$('menuPacks').hidden=page!=='packs';$('menuAI').hidden=page!=='ai';$('menuGarage').hidden=page!=='garage';$('menuChampionship').hidden=page!=='championship';$('menuOptions').hidden=page!=='options';
-    if(page==='home')garage.showHome();else garage.closeHome();
+    if(page==='garage' || page==='shop')document.body.classList.add('garage-mode');else {document.body.classList.remove('garage-mode');garage.close();}
+    if(page!=='garage')garage.close();
+    $('menuHome').hidden=page!=='home';$('menuTools').hidden=page!=='tools';$('menuRace').hidden=page!=='race';$('menuTracks').hidden=page!=='tracks';$('menuPacks').hidden=page!=='packs';$('menuAI').hidden=page!=='ai';$('menuGarage').hidden=page!=='garage';$('menuChampionship').hidden=page!=='championship';$('menuChampShop').hidden=page!=='shop';$('menuOptions').hidden=page!=='options';
+    if(page==='home')garage.showHome();else if(page==='shop')garage.showHome('shopCarPreview');else garage.closeHome();
     if(page==='race' || page==='championship')$(page==='race'?'menuRaceCarValue':'menuChampCarValue').textContent=`${TrackDrive.CAR_BODIES[drive.body]} · ${drive.build.label}`;
     const championship=championshipState?.active;$('menuContinueChampionship').hidden=!championship || championship.results.length>=championship.pack.tracks.length;
     if(page==='garage'){clearMenuPreview();garage.open();}
@@ -892,8 +957,9 @@
     if(page==='tracks'){refreshSavedChoices();showTrackPreview(libraryChoice(),'menuLibraryStatus');}
     if(page==='packs'){refreshPackManager();previewPackTrackOrAvailable();}
     if(page==='championship')refreshChampionship();
+    if(page==='shop')refreshPartsStore();
     const champFocus=!$('menuChampSetup').hidden?($('menuChampStart').disabled?'menuChampPack':'menuChampStart'):(!$('menuChampContinue').hidden?'menuChampContinue':!$('menuChampNew').hidden?'menuChampNew':'menuChampBack');
-    $(page==='race'?'menuRival':page==='tools'?'menuGarageButton':page==='ai'?'menuAIBack':page==='tracks'?'menuLibraryPack':page==='packs'?'menuPacksBack':page==='garage'?'garagePreset':page==='championship'?champFocus:page==='options'?'optionsCheckpointSound':'menuQuick').focus?.();
+    $(page==='race'?'menuRival':page==='tools'?'menuGarageButton':page==='ai'?'menuAIBack':page==='tracks'?'menuLibraryPack':page==='packs'?'menuPacksBack':page==='garage'?'garagePreset':page==='shop'?`shopCategory${shopCategory[0].toUpperCase()}${shopCategory.slice(1)}`:page==='championship'?champFocus:page==='options'?'optionsCheckpointSound':'menuQuick').focus?.();
   }
   function hideMenu(){menuControls?.reset();closeRaceChoice(false);garage.close();garage.closeHome();clearMenuPreview();document.body.classList.remove('menu-mode');document.body.classList.remove('garage-mode');document.body.classList.remove('race-setup');$('mainMenu').hidden=true;updateGapVisibility();}
   function option(value,label){const item=document.createElement('option');item.value=value;item.textContent=label;return item;}
@@ -997,7 +1063,9 @@
   }
   function championshipRows(target,active){
     const rows=TrackChampionship.standings(active);
-    const items=rows.map((row,index)=>{const li=document.createElement('li');li.textContent=`${index+1}. ${row.name} · ${row.points} pts`;if(row.player)li.className='championship-player';return li;});
+    const items=rows.map((row,index)=>{const li=document.createElement('li');if(target==='quickChampionshipStandings'){
+      const position=document.createElement('span'),name=document.createElement('span'),points=document.createElement('strong');position.className='standing-rank';position.textContent=`${index+1}. `;name.className='standing-name';name.textContent=row.name+' ';points.className='standing-points';points.textContent=`${row.points} pts`;li.appendChild(position);li.appendChild(name);li.appendChild(points);
+    }else li.textContent=`${index+1}. ${row.name} · ${row.points} pts`;if(row.player)li.className='championship-player';return li;});
     if(!items.length){const li=document.createElement('li');li.textContent='Standings appear after the first race.';items.push(li);}
     $(target).replaceChildren(...items);
   }
@@ -1024,6 +1092,10 @@
     $('menuChampStatus').textContent=championshipLoadError;
     if(active){
       $('menuChampTitle').textContent=active.pack.name;
+      $('menuChampUpgrades').hidden=complete || index===0;
+      const lastRank=active.results[index-1]?.finishers.find(finisher=>finisher.player)?.rank;
+      $('menuChampCredits').textContent=`${active.credits??0} credits${lastRank?` · Last race earned ${TrackChampionship.reward(lastRank)} credits`:''} · Engine stage ${active.upgrades?.engine??0}/2 · Tyres stage ${active.upgrades?.tyres??0}/2`;
+      $('menuChampOpenShop').disabled=!!championshipPending;
       const nextRace=active.races[Math.min(index,active.races.length-1)];
       $('menuChampProgressText').textContent=complete?`Championship complete - ${index} races.`:`Race ${index+1} of ${active.pack.tracks.length} - ${active.pack.tracks[index].name} - ${active.settings.opponents} AI - ${active.settings.difficulty} - ${active.settings.laps} laps (sprints once) - ${nextRace.direction} - ${nextRace.lighting} - ${nextRace.environment}.`;
       championshipRows('menuChampStandings',active);
@@ -1040,7 +1112,11 @@
     const active=championshipState?.active;
     $('quickChampionshipSummary').hidden=false;
     if(active)championshipRows('quickChampionshipStandings',active);
-    $('quickChampionshipStatus').textContent=championshipPending?'Result not saved: '+championshipPending.error+' · Retry before closing the page.':'Results and personal bests saved in this browser.';
+    const rank=active?.results.at(-1)?.finishers.find(finisher=>finisher.player)?.rank;
+    $('quickChampionshipReward').hidden=!!championshipPending || !rank;
+    $('quickChampionshipRewardText').textContent=rank?`${TrackChampionship.reward(rank)} championship credits earned`:'';
+    $('quickChampionshipBalance').textContent=active?`${active.credits??0} credits available for this championship`:'';
+    $('quickChampionshipStatus').textContent=championshipPending?'Result not saved: '+championshipPending.error+' · Retry before closing the page.':active && active.results.length<active.pack.tracks.length?`Results saved · ${active.credits??0} championship credits. Choose Championship upgrades to spend them.`:'Results and personal bests saved in this browser.';
     $('quickResultsNext').textContent=championshipPending?'Retry saving':active && active.results.length>=active.pack.tracks.length?'Championship standings · A / Enter':'Next race · A / Enter';
   }
   function saveChampionshipPending(){
@@ -1051,6 +1127,11 @@
     championshipState=next;championshipPending=null;updateChampionshipResults();return true;
   }
   function recordChampionshipResult(result){if(!quickSession || quickSession.championshipRecorded)return;quickSession.championshipRecorded=true;championshipPending={result,error:''};saveChampionshipPending();}
+  function openChampionshipUpgrades(){
+    if(!quickSession || quickSession.returnPage!=='championship' || !saveChampionshipPending())return;
+    drive.stop();
+    shopCategory='engine';shopStage=Math.min(TrackChampionship.UPGRADE_COSTS.length,(championshipState?.active?.upgrades?.engine??0)+1);$('menuChampUpgradeStatus').textContent='';showMenu('shop');
+  }
   function nextChampionshipRace(){
     if(!quickSession || quickSession.returnPage!=='championship' || !saveChampionshipPending())return;
     const active=championshipState.active,complete=active.results.length>=active.pack.tracks.length;
@@ -1109,6 +1190,105 @@
     }catch(error){$('menuChampStatus').textContent='Could not start championship: '+error.message;}
   });
   $('menuChampContinue').addEventListener('click',()=>{if(!saveChampionshipPending()){refreshChampionship();return;}if(championshipState.active.results.length>=championshipState.active.pack.tracks.length)refreshChampionship();else quickDrive(true,true,false,true);});
+  function refreshPartsStore(){
+    const active=championshipState?.active,build=drive.build,levels=active?.upgrades??{engine:0,tyres:0};
+    const names={engine:'Engine',tyres:'Tyres',suspension:'Suspension',steering:'Steering',armour:'Armour'},available=shopCategory==='engine'||shopCategory==='tyres';
+    const current=available?(levels[shopCategory]??0):0,credits=active?.credits??0,selected=shopStage;
+    $('shopCredits').textContent=credits.toLocaleString();$('shopCarName').textContent=TrackDrive.CAR_BODIES[drive.body]??'Basic car';$('shopCarSetup').textContent=build.label+' setup';
+    $('shopTopSpeed').textContent=Math.round(build.engine.maxSpeed*3.6)+' km/h';
+    $('shopPull').textContent=Math.round(build.engine.acceleration/10*(1+levels.engine*.04)*100)+'%';
+    $('shopGrip').textContent=Math.round(TrackVehicle.tyreResponse(build.tyres,'tarmac').grip*(1+levels.tyres*.04)*100)+'% road traction';
+    for(const [name,id] of Object.entries({engine:'shopCategoryEngine',tyres:'shopCategoryTyres',suspension:'shopCategorySuspension',steering:'shopCategorySteering',armour:'shopCategoryArmour'}))$(id).setAttribute('aria-pressed',String(name===shopCategory));
+    $('shopCatalogHeading').textContent=names[shopCategory]+' upgrades';
+    $('shopCatalogIcon').src=`assets/ui/shop/icon_${shopCategory}.svg`;
+    $('shopCatalogHelp').textContent=available?(shopCategory==='engine'?'Increase engine pull and acceleration. Top speed is unchanged.':'Increase grip on the surfaces your tyres encounter.'):'This upgrade category is planned for a later update.';
+    const base=shopCategory==='engine'?build.engine.acceleration/10:TrackVehicle.tyreResponse(build.tyres,'tarmac').grip;
+    const roadLateral=TrackVehicle.tyreResponse(build.tyres,'tarmac').lateralGrip,speed=Math.round(build.engine.maxSpeed*3.6),barScale=Math.max(base*(1+TrackChampionship.UPGRADE_COSTS.length*.04),.01);
+    const pct=value=>`${Math.round(value*100)}%`;
+    const art=stage=>`assets/ui/shop/${shopCategory}_l${stage}.${shopCategory==='engine'?'png':'svg'}`;
+    function comparisonBars(prefix,from,to,scale,suffix=''){
+      $(prefix+'Current'+suffix).style.width=`${Math.min(100,Math.max(0,100*from/scale))}%`;
+      const target=$(prefix+'Target'+suffix);target.style.width=`${Math.min(100,Math.max(0,100*to/scale))}%`;
+      target.classList.toggle('is-gain',to>from+1e-9);target.classList.toggle('is-loss',to<from-1e-9);target.classList.toggle('is-equal',Math.abs(to-from)<=1e-9);
+    }
+    for(let i=0;i<=TrackChampionship.UPGRADE_COSTS.length;i++){
+      const card=$('shopStage'+i);card.hidden=!available;card.setAttribute('aria-pressed',String(i===selected));card.classList.toggle('equipped',available && i===current);card.classList.toggle('owned',available && i<current);card.title=i===current?'Currently equipped':'';
+      if(available)$('shopStage'+i+'Art').src=art(i);
+      $('shopStage'+i+'Status').textContent=i===current?'✓ Equipped':i<current?'Already owned':i===0?'Included':`${TrackChampionship.UPGRADE_COSTS[i-1]} credits${i>current+1?' · needs previous stage':''}`;
+      $('shopStage'+i+'Effect').textContent=i===0?'Base component':`+${i*4}% ${shopCategory==='engine'?'engine pull':'tyre grip'}`;
+      $('shopStage'+i+'Metric').textContent=`${shopCategory==='engine'?'Engine pull':'Road traction'}: ${pct(base*(1+current*.04))} → ${pct(base*(1+i*.04))}`;
+      $('shopStage'+i+'Secondary').textContent=shopCategory==='engine'?`Top speed: ${speed} → ${speed} km/h (unchanged)`:`Road lateral tyre grip: ${pct(roadLateral*(1+current*.04))} → ${pct(roadLateral*(1+i*.04))}`;
+      comparisonBars('shopStage'+i,base*(1+current*.04),base*(1+i*.04),barScale,'Bar');
+    }
+    const stageLabel=stage=>stage===0?'Standard':`Stage ${stage}`;
+    $('shopCurrentStage').textContent=available?stageLabel(current):'Not available';$('shopSelectedStage').textContent=available?stageLabel(selected):'Coming later';
+    $('shopCompareCurrentArt').hidden=$('shopCompareSelectedArt').hidden=$('shopCompareMetrics').hidden=!available;
+    if(available){
+      $('shopCompareCurrentArt').src=art(current);$('shopCompareSelectedArt').src=art(selected);
+      const from=base*(1+current*.04),to=base*(1+selected*.04),difference=Math.round(to*100)-Math.round(from*100);
+      $('shopComparePrimary').textContent=`${shopCategory==='engine'?'Engine pull':'Road traction'}: ${pct(from)} → ${pct(to)} (${difference>0?'+':''}${difference} percentage points vs equipped)`;
+      comparisonBars('shopComparePrimary',from,to,barScale);
+      if(shopCategory==='engine'){
+        $('shopCompareSecondary').textContent=`Top speed: ${speed} → ${speed} km/h (unchanged)`;
+        comparisonBars('shopCompareSecondary',speed,speed,Math.max(speed,1));
+      }else{
+        const lateralFrom=roadLateral*(1+current*.04),lateralTo=roadLateral*(1+selected*.04),lateralDifference=Math.round(lateralTo*100)-Math.round(lateralFrom*100);
+        $('shopCompareSecondary').textContent=`Road lateral tyre grip: ${pct(lateralFrom)} → ${pct(lateralTo)} (${lateralDifference>0?'+':''}${lateralDifference} percentage points vs equipped)`;
+        comparisonBars('shopCompareSecondary',lateralFrom,lateralTo,Math.max(roadLateral*(1+TrackChampionship.UPGRADE_COSTS.length*.04),.01));
+      }
+    }
+    const effect=shopCategory==='engine'?'Engine pull':'Tyre grip';
+    $('shopComparison').textContent=available?`${effect}: +${current*4}% → +${selected*4}% (relative to your chosen ${shopCategory==='engine'?'engine':'tyres'}).`:'No upgrades are available in this category yet.';
+    $('shopDescription').textContent=available?(selected===current?'This stage is currently equipped.':selected<current?'You already own a higher stage.':selected>current+1?'Purchase the previous stage first.':shopCategory==='engine'?'Improves acceleration without changing the car’s top speed.':'Improves traction, cornering and braking grip on the chosen tyres.'):'Please check back when this feature is added.';
+    const price=available && selected===current+1?TrackChampionship.UPGRADE_COSTS[current]:undefined;
+    $('shopBuy').disabled=price===undefined || credits<price || !!championshipPending || !active || active.results.length===0 || active.results.length>=active.pack.tracks.length;
+    $('shopBuy').textContent=!available?'Coming later':price===undefined?(selected===current?'Equipped':'Select the next stage'):credits<price?`Need ${price} credits`:`Buy for ${price} credits`;
+    $('shopNextRace').disabled=!!championshipPending || !active || active.results.length>=active.pack.tracks.length;
+  }
+  // The store has three logical columns. Directional navigation selects
+  // stages for comparison but never activates the purchase button itself.
+  function navigatePartsStore(direction){
+    if($('menuChampShop').hidden)return false;
+    const categories=['shopCategoryEngine','shopCategoryTyres','shopCategorySuspension','shopCategorySteering','shopCategoryArmour'];
+    const stages=Array.from({length:TrackChampionship.UPGRADE_COSTS.length+1},(_,i)=>'shopStage'+i),actions=['shopBuy','menuChampGarage'].filter(id=>!$(id).disabled),footer=['shopBack','shopNextRace'].filter(id=>!$(id).disabled);
+    const id=document.activeElement?.id,catIndex=categories.indexOf(id),stageIndex=stages.indexOf(id),actionIndex=actions.indexOf(id),footerIndex=footer.indexOf(id);
+    if(catIndex<0 && stageIndex<0 && actionIndex<0 && footerIndex<0)return false;
+    const focus=id=>{const target=$(id);target?.focus?.();target?.scrollIntoView?.({block:'nearest',inline:'nearest'});};
+    const selectStage=index=>{const target=$(stages[index]);target.click?.();focus(stages[index]);};
+    const selectedCategory=()=>({engine:'shopCategoryEngine',tyres:'shopCategoryTyres',suspension:'shopCategorySuspension',steering:'shopCategorySteering',armour:'shopCategoryArmour'})[shopCategory];
+    if(catIndex>=0){
+      if(direction==='up' || direction==='down'){
+        const next=catIndex+(direction==='up'?-1:1);if(next>=0 && next<categories.length)focus(categories[next]);else if(next>=categories.length && footer.length)focus(footer[0]);
+      }else if(direction==='right'){
+        $(id).click?.();
+        if(!$('shopStage0').hidden)selectStage(shopStage);else if(!$('shopBuy').disabled)focus('shopBuy');else if(!$('menuChampGarage').disabled)focus('menuChampGarage');
+      }
+    }else if(stageIndex>=0){
+      if(direction==='left')focus(selectedCategory());
+      else if(direction==='right'){if(actions.length)focus(actions[0]);}
+      else if(direction==='up' && stageIndex>0)selectStage(stageIndex-1);
+      else if(direction==='down'){if(stageIndex+1<stages.length)selectStage(stageIndex+1);else if(footer.length)focus(footer[footer.length-1]);}
+    }else if(actionIndex>=0){
+      if(direction==='left'){if(!$('shopStage0').hidden)selectStage(shopStage);else focus(selectedCategory());}
+      else if(direction==='up' && actionIndex>0)focus(actions[actionIndex-1]);
+      else if(direction==='down'){if(actionIndex+1<actions.length)focus(actions[actionIndex+1]);else if(footer.length)focus(footer[footer.length-1]);}
+    }else if(footerIndex>=0){
+      if(direction==='left' && footerIndex>0)focus(footer[footerIndex-1]);
+      else if(direction==='right' && footerIndex+1<footer.length)focus(footer[footerIndex+1]);
+      else if(direction==='up'){if(id==='shopBack')focus(selectedCategory());else if(actions.length)focus(actions[actions.length-1]);else focus(selectedCategory());}
+    }
+    return true;
+  }
+  for(const [name,id] of Object.entries({engine:'shopCategoryEngine',tyres:'shopCategoryTyres',suspension:'shopCategorySuspension',steering:'shopCategorySteering',armour:'shopCategoryArmour'}))$(id).addEventListener('click',()=>{shopCategory=name;shopStage=Math.min(TrackChampionship.UPGRADE_COSTS.length,(championshipState?.active?.upgrades?.[name]??0)+1);$('menuChampUpgradeStatus').textContent='';refreshPartsStore();});
+  for(let i=0;i<=TrackChampionship.UPGRADE_COSTS.length;i++)$('shopStage'+i).addEventListener('click',()=>{shopStage=i;$('menuChampUpgradeStatus').textContent='';refreshPartsStore();});
+  $('shopBuy').addEventListener('click',()=>{
+    try{if($('shopBuy').disabled)throw Error('Choose an available upgrade.');championshipState=championshipStore.purchase(championshipState,shopCategory);refreshPartsStore();$('menuChampUpgradeStatus').textContent=`${shopCategory==='engine'?'Engine':'Tyre'} stage ${shopStage} purchased.`;$('shopStage'+shopStage).focus?.();}
+    catch(error){$('menuChampUpgradeStatus').textContent=error.message;}
+  });
+  $('menuChampOpenShop').addEventListener('click',()=>{shopCategory='engine';shopStage=Math.min(TrackChampionship.UPGRADE_COSTS.length,(championshipState?.active?.upgrades?.engine??0)+1);$('menuChampUpgradeStatus').textContent='';showMenu('shop');});
+  $('shopBack').addEventListener('click',()=>showMenu('championship'));
+  $('shopNextRace').addEventListener('click',()=>{if(saveChampionshipPending() && !quickDrive(true,true,false,true))$('menuChampUpgradeStatus').textContent=$('menuChampStatus').textContent||'Could not start the next race.';});
+  $('menuChampGarage').addEventListener('click',()=>{garageReturnPage='shop';showMenu('garage');});
   $('menuChampNew').addEventListener('click',()=>{championshipChoosingNew=true;refreshChampionship();$('menuChampPack').focus?.();});
   $('menuChampCancelNew').addEventListener('click',()=>{championshipChoosingNew=false;refreshChampionship();$('menuChampNew').focus?.();});
   $('menuChampDiscard').addEventListener('click',()=>{
@@ -1121,6 +1301,16 @@
   $('menuChampCar').addEventListener('click',()=>{garageReturnPage='championship';showMenu('garage');});
   $('menuOptionsButton').addEventListener('click',()=>showMenu('options'));
   $('menuOptionsBack').addEventListener('click',()=>showMenu());
+  function updateLamppostPreference(){
+    lamppostsEnabled=$('optionsLampposts').checked;lamppostShadows=$('optionsLampShadows').checked;
+    $('optionsLampShadows').disabled=!lamppostsEnabled;
+    try{window.localStorage.setItem('tur.lampposts.v1',JSON.stringify({version:1,enabled:lamppostsEnabled,shadows:lamppostShadows}));}catch(error){}
+    const preview=menuPreview;
+    if(runtime && !quickSession)rebuildLayers(runtime);
+    if(preview){world.visible=false;showTrackPreview(preview.group.userData.choice,preview.statusId,preview.doc,preview.night,preview.environment);}
+  }
+  $('optionsLampposts').addEventListener('change',updateLamppostPreference);
+  $('optionsLampShadows').addEventListener('change',updateLamppostPreference);
   $('menuToolsButton').addEventListener('click',()=>showMenu('tools'));$('menuToolsBack').addEventListener('click',()=>showMenu());
   $('menuWorkshop').addEventListener('click',()=>showMenu('ai'));
   $('menuBuilder').addEventListener('click',()=>{builderPacks.refresh();hideMenu();$('exitDrive').textContent='Back to editor \u00b7 Y / Esc';});
@@ -1247,9 +1437,9 @@
     enabled:()=>$('editorController').checked,rate:()=>Number($('editorControllerRate').value),
     status:value=>{if($('menuControllerStatus').textContent!==value)$('menuControllerStatus').textContent=value;},setSelect:()=>$('menuSavedSet'),
     setHint:value=>{if($('menuSetHint').textContent!==value)$('menuSetHint').textContent=value;},
-    inputMethod:raceInputMethod,openSelect:openRaceChoice,selectionOpen:()=>!!raceChoice,selectionMove:moveRaceChoice,selectionConfirm:confirmRaceChoice,closeSelect:()=>closeRaceChoice(),
+    inputMethod:raceInputMethod,navigate:navigatePartsStore,openSelect:openRaceChoice,selectionOpen:()=>!!raceChoice,selectionMove:moveRaceChoice,selectionConfirm:confirmRaceChoice,closeSelect:()=>closeRaceChoice(),
     fileHint:()=>{$($('menuPacks').hidden?'menuLibraryStatus':'menuPackStatus').textContent='Use the mouse or keyboard to open the file picker; browsers require a direct click or key press.';},
-    back:()=>{if(!$('menuHome').hidden)return;showMenu(!$('menuPacks').hidden?'tracks':!$('menuGarage').hidden?garageReturnPage:!$('menuAI').hidden || !$('menuTracks').hidden?'tools':'home');}
+    back:()=>{if(!$('menuHome').hidden)return;showMenu(!$('menuChampShop').hidden?'championship':!$('menuPacks').hidden?'tracks':!$('menuGarage').hidden?garageReturnPage:!$('menuAI').hidden || !$('menuTracks').hidden?'tools':'home');}
   });
   function syncFullscreen(){
     const active=!!(document.fullscreenElement || document.webkitFullscreenElement);

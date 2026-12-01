@@ -59,8 +59,9 @@
       if(key==='Tab' && host.selectionOpen?.()){host.closeSelect();return;}
       if((document.activeElement?.tagName==='TEXTAREA' || document.activeElement?.tagName==='INPUT' && document.activeElement.type==='text') && key!=='Escape')return;
       if(key==='Escape'){event.preventDefault();if(!event.repeat)back();return;}
-      if(key==='ArrowUp' || key==='ArrowDown'){event.preventDefault();move(key==='ArrowUp'?-1:1);return;}
-      if(key==='ArrowLeft' || key==='ArrowRight'){event.preventDefault();adjust(key==='ArrowLeft'?-1:1);return;}
+      if(key==='ArrowUp' || key==='ArrowDown' || key==='ArrowLeft' || key==='ArrowRight'){
+        event.preventDefault();navigate({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[key]);return;
+      }
       // Native Enter/Space activates buttons, summaries and file pickers. Only
       // intercept multi-select to make independent selection possible.
       if((key===' ' || key==='Space' || key==='Enter') && document.activeElement?.tagName==='SELECT'){
@@ -89,7 +90,7 @@
       if(pressed(0))activate();else if(pressed(1))back();
       buttons=input.buttons.slice();
     }
-    function navigate(which){if(which==='up')move(-1);else if(which==='down')move(1);else adjust(which==='left'?-1:1);}
+    function navigate(which){if(!host.selectionOpen?.() && host.navigate?.(which)===true)return;if(which==='up')move(-1);else if(which==='down')move(1);else adjust(which==='left'?-1:1);}
     window.addEventListener('keydown',keydown);
     window.addEventListener('pointerdown',()=>{if(active())host.inputMethod?.('keyboard');});
     window.addEventListener('blur',()=>{focused=false;reset();});

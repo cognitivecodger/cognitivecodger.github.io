@@ -54,10 +54,10 @@
       for(const geometry of geometries)geometry.dispose();for(const material of materials)material.dispose();
       homePreview.renderer.dispose?.();homePreview=null;
     }
-    function showHome(){
+    function showHome(canvasId='menuCarPreview'){
       $('menuCarBody').textContent=window.TrackDrive.CAR_BODIES[host.body()]??'Basic car';
       $('menuCarSetup').textContent=host.build().label+' setup';
-      closeHome();const canvas=$('menuCarPreview'),box=canvas.getBoundingClientRect?.();
+      closeHome();const canvas=$(canvasId),box=canvas.getBoundingClientRect?.();
       const width=Math.round(box?.width??canvas.clientWidth??0),height=Math.round(box?.height??canvas.clientHeight??0);
       if(width<1 || height<1)return;
       let renderer=null,scene=null;
@@ -124,6 +124,13 @@
       $('garagePreviewLabel').textContent=b.label+' setup';$('garageTopSpeed').textContent=Math.round(b.engine.maxSpeed*3.6)+' km/h';
       $('garageAcceleration').textContent=Math.round(b.engine.acceleration*10)+'%';$('garageDriveMetric').textContent=b.drivetrain.shortLabel;
       $('garageSteeringMetric').textContent=b.steering.label;
+      const applied=host.build(),metrics=build=>({
+        Speed:Math.round(build.engine.maxSpeed*3.6)+' km/h',Pull:Math.round(build.engine.acceleration*10)+'%',
+        Corner:Math.round(catalog.tyreResponse(build.tyres,'tarmac').lateralGrip*build.steering.cornering*100)+'%',
+        Loose:Math.round(['gravel','dirt','mud'].reduce((sum,surface)=>sum+catalog.tyreResponse(build.tyres,surface).grip,0)/3*100)+'%',
+        Stability:Math.round(build.suspension.damping*100)+'%'
+      }),current=metrics(applied),candidate=metrics(b);
+      for(const name of Object.keys(current))$('garageCompare'+name).textContent=current[name]===candidate[name]?current[name]:`${current[name]} → ${candidate[name]}`;
       for(const [suffix,[key,collection]] of Object.entries(PARTS)){
         const item=b[key],choices=catalog[collection],index=choices.findIndex(choice=>choice.id===item.id);
         $('garage'+suffix+'Value').textContent=item.shortLabel??item.label;$('garage'+suffix+'Help').textContent=item.description;
@@ -139,7 +146,7 @@
       try{if(!host.setColour(colour)){status('Stop driving before changing the vehicle.');return false;}ok=host.setBody(body)!==false && host.setBuild(draft)!==false;if(!ok){host.setColour(previousColour);host.setBody(previousBody);}}
       finally{writing=false;}
       if(!ok){status('The setup could not be applied.');return false;}
-      const saved=persist();status(saved?'Setup applied and kept in this browser.':'Setup applied for this session; browser storage is unavailable.');return true;
+      const saved=persist();render();status(saved?'Setup applied and kept in this browser.':'Setup applied for this session; browser storage is unavailable.');return true;
     }
     function externalChange(build){if(writing)return;persist(build.selection,host.colour());}
     for(const [suffix,[key,collection]] of Object.entries(PARTS))for(const [direction,step] of [['Prev',-1],['Next',1]])$('garage'+suffix+direction).addEventListener('click',()=>{

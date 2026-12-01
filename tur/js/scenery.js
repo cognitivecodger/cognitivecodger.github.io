@@ -110,7 +110,7 @@
     const scale=diameter*.5/Math.max(...raw.map(p=>Math.hypot(p.x,p.z))),cos=Math.cos(angle),sin=Math.sin(angle);
     return {seed,vertexCount,irregularity,irregularityLimit,points:raw.map(p=>({x:cx+scale*(p.x*cos-p.z*sin),z:cz+scale*(p.x*sin+p.z*cos)}))};
   }
-  function plan(runtime,terrain){
+  function plan(runtime,terrain,options={}){
     const density=runtime.settings.sceneryDensity??(runtime.settings.scenery ? .5 : 0),pieces=runtime.pieces;
     const requests=[];
     for(let index=0;index<pieces.length;index++)for(const [side,key] of [[1,'SCL'],[-1,'SCR']]){
@@ -178,7 +178,7 @@
     const spans=candidates.filter(c=>c.kind==='footbridge'||c.kind==='tyre'),other=candidates.filter(c=>c.kind!=='footbridge'&&c.kind!=='tyre'),ordered=[];
     for(let i=0,j=0;i<spans.length||j<other.length;){if(i<spans.length)ordered.push(spans[i++]);for(let k=0;k<2 && j<other.length;k++)ordered.push(other[j++]);}
     const placed=[],limits={stand:24,building:14,footbridge:6,tyre:6};let bridges=0;
-    const clear=c=>onGround(c,terrain.bounds) && !intersectsRoad(c,segments,undefined) && !placed.some(other=>intersectsRect(c,other));
+    const clear=c=>onGround(c,terrain.bounds) && !intersectsRoad(c,segments,undefined) && !placed.some(other=>intersectsRect(c,other)) && !(options.supportSites??[]).some(other=>intersectsRect(c,other));
     function tryPlace(c,manualSides){
       const bridge=c.kind==='footbridge'||c.kind==='tyre';
       if(placed.length>=48 || placed.filter(p=>p.kind===c.kind).length>=limits[c.kind] || bridge && bridges>=6)return false;
@@ -193,7 +193,7 @@
           }
         }if(!found)return false;c=found;
       }
-      if(!onGround(c,terrain.bounds) || intersectsRoad(c,segments,bridge?c.index:undefined) || placed.some(other=>intersectsRect(c,other)) || (!bridge && !hasGround(c,terrain)))return false;
+      if(!onGround(c,terrain.bounds) || intersectsRoad(c,segments,bridge?c.index:undefined) || placed.some(other=>intersectsRect(c,other)) || (options.supportSites??[]).some(other=>intersectsRect(c,other)) || (!bridge && !hasGround(c,terrain)))return false;
       if(bridge){
         // Only the span may cross its own road. Both support/approach footprints
         // must be on clear grass, including alongside the road being crossed.
@@ -569,7 +569,7 @@
     const requested=options.environment??runtime.settings.environment,environment=['desert','snow','autumn','volcanic','city'].includes(requested)?requested:'grasslands',city=environment==='city';
     // Trackside facilities and barriers have priority over city blocks. Trees
     // and other nature are then placed in the remaining available space.
-    const placements=plan(runtime,terrain),obstacles=[...placements,...placements.flatMap(p=>p.access?[p.access]:[])],tyreStacks=planTyreStacks(runtime,terrain,obstacles,options);
+    const supports=options.supportSites??[],placements=plan(runtime,terrain,{supportSites:supports}),obstacles=[...supports,...placements,...placements.flatMap(p=>p.access?[p.access]:[])],tyreStacks=planTyreStacks(runtime,terrain,obstacles,options);
     const cityPlan=city?planCity(runtime,terrain,[...obstacles,...tyreStacks]):{buildings:[],streets:[],pavements:[]},cityBuildings=cityPlan.buildings;
     const nature=planNature(runtime,terrain,[...obstacles,...tyreStacks,...cityBuildings],{city,volcanic:environment==='volcanic'}),{ponds,forests,rocks,bushes}=nature;
     // Desert cacti use a sparse deterministic subset; volcanic formations
@@ -843,5 +843,200 @@
     for(const mark of cityPlan.streets)face(point(mark,-mark.hx,.018,-mark.hz),point(mark,mark.hx,.018,-mark.hz),point(mark,mark.hx,.018,mark.hz),point(mark,-mark.hx,.018,mark.hz),0xc5c3b1);
     return {visual,nightWindows,collision,placements,tyreStacks,ponds,trees,forests,rocks,bushes,cityBuildings,cityStreets:cityPlan.streets,cityPavements:cityPlan.pavements,stats:{total:placements.length,stands:placements.filter(p=>p.kind==='stand').length,buildings:placements.filter(p=>p.kind==='building').length,bridges:placements.filter(p=>p.kind==='footbridge'||p.kind==='tyre').length,parking:placements.filter(p=>p.kind==='parking').length,tyreStacks:tyreStacks.length,ponds:ponds.length,trees:trees.length,rocks:rocks.length,bushes:bushes.length,cityBuildings:cityBuildings.length}};
   }
-  window.TrackScenery={plan,planTyreStacks,planNature,generate,enabled};
+  // Structural piers are part of the track, independent of scenery density.
+  // A full crossbeam footprint must be clear of every lower road before a
+  // candidate can be used, so an underpass can never gain a hidden obstacle.
+  function elevatedSupports(runtime,terrain,road){
+    const visual=buffer(),collision={positions:[]},sites=[],ground=terrain.height,depth=runtime.settings.tarmacDepth;
+    if(!runtime.pieces.some(piece=>!piece.isGap && !(piece.source?.WG??runtime.settings.groundSupports??false) && piece.poses.some(p=>p.y+Math.max(0,p.bankLeft??0,p.bankRight??0)-depth*.5>ground+.85)))return {visual,collision,sites};
+    const cells=new Map(),large=[],cellSize=20,undersideCells=new Map(),largeUndersides=[],undersideCellSize=8;
+    for(const range of road.pieceRanges??[])for(let n=range.start;n<range.start+range.count;n++){
+      const role=road.collisionRoles?.[n];if(role!=='support' && role!=='ceiling')continue;
+      const p=road.positions,i=n*9,a={x:p[i],y:p[i+1],z:p[i+2]},b={x:p[i+3],y:p[i+4],z:p[i+5]},c={x:p[i+6],y:p[i+7],z:p[i+8]};
+      if(role==='ceiling'){
+        const dx1=b.x-a.x,dz1=b.z-a.z,dx2=c.x-a.x,dz2=c.z-a.z,denom=dx1*dz2-dx2*dz1;if(Math.abs(denom)<1e-10)continue;
+        const item={a,b,c,dx1,dz1,dx2,dz2,denom,index:range.pieceIndex},minX=Math.floor((Math.min(a.x,b.x,c.x)-1e-5)/undersideCellSize),maxX=Math.floor((Math.max(a.x,b.x,c.x)+1e-5)/undersideCellSize),minZ=Math.floor((Math.min(a.z,b.z,c.z)-1e-5)/undersideCellSize),maxZ=Math.floor((Math.max(a.z,b.z,c.z)+1e-5)/undersideCellSize);
+        if((maxX-minX+1)*(maxZ-minZ+1)>2048)largeUndersides.push(item);
+        else for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){const key=x+','+z;if(!undersideCells.has(key))undersideCells.set(key,[]);undersideCells.get(key).push(item);}
+        continue;
+      }
+      const minX=Math.floor(Math.min(a.x,b.x,c.x)/cellSize),maxX=Math.floor(Math.max(a.x,b.x,c.x)/cellSize),minZ=Math.floor(Math.min(a.z,b.z,c.z)/cellSize),maxZ=Math.floor(Math.max(a.z,b.z,c.z)/cellSize),item={a,b,c,index:range.pieceIndex,minY:Math.min(a.y,b.y,c.y)};
+      if((maxX-minX+1)*(maxZ-minZ+1)>1024){large.push(item);continue;}
+      for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){const key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(item);}
+    }
+    function undersideAt(index,point){
+      const key=Math.floor(point.x/undersideCellSize)+','+Math.floor(point.z/undersideCellSize),nearby=undersideCells.get(key)??[];
+      let height=null;for(const t of largeUndersides.length?[...nearby,...largeUndersides]:nearby){if(t.index!==index)continue;
+        const dx=point.x-t.a.x,dz=point.z-t.a.z,u=(dx*t.dz2-t.dx2*dz)/t.denom,v=(t.dx1*dz-dx*t.dz1)/t.denom;
+        if(u< -1e-5 || v< -1e-5 || u+v>1+1e-5)continue;
+        const y=t.a.y+(t.b.y-t.a.y)*u+(t.c.y-t.a.y)*v;
+        if(height===null || Math.abs(y-point.y)<Math.abs(height-point.y))height=y;
+      }return height;
+    }
+    function lowerRoadAt(site,index,top){
+      const rx=Math.abs(site.lx)*site.hx+Math.abs(site.fx)*site.hz,rz=Math.abs(site.lz)*site.hx+Math.abs(site.fz)*site.hz,found=new Set(large);
+      for(let x=Math.floor((site.x-rx)/cellSize);x<=Math.floor((site.x+rx)/cellSize);x++)for(let z=Math.floor((site.z-rz)/cellSize);z<=Math.floor((site.z+rz)/cellSize);z++)for(const t of cells.get(x+','+z)??[])found.add(t);
+      for(const t of found)if(t.index!==index && t.minY<top-.05 && triangleBox([local(site,t.a),local(site,t.b),local(site,t.c)],site.hx,site.hz))return true;
+      return false;
+    }
+    const candidates=[];let run=[];
+    function flush(){const total=run.reduce((sum,item)=>sum+item.piece.length,0);if(total>0){const count=Math.max(1,Math.ceil(total/15));for(let i=0;i<count;i++)
+      candidates.push({run,total,distance:(i+.5)*total/count});
+    }run=[];}
+    runtime.pieces.forEach((piece,index)=>{
+      const elevated=piece.poses.some(p=>p.y+Math.max(0,p.bankLeft??0,p.bankRight??0)-depth*.5>ground+.85);
+      if(piece.isGap || (piece.source?.WG??runtime.settings.groundSupports??false) || !elevated){flush();return;}
+      run.push({piece,index});
+    });flush();
+    function face(a,b,c,d,solid=false){visual.quad(a,b,c,d,0x9ca3a4);if(solid)for(const v of [a,b,c,a,c,d])collision.positions.push(v.x,v.y,v.z);}
+    function place(index,fraction){
+      const piece=runtime.pieces[index],p=window.TrackRace.at(piece,fraction),dir=basis(p.yaw),halfLength=Math.min(.6,piece.length*.18),step=halfLength/Math.max(piece.length,EPS);
+      if(fraction-step<0 || fraction+step>1)return false;
+      const rows=[window.TrackRace.at(piece,fraction-step),window.TrackRace.at(piece,fraction+step)],us=[-.86,-.43,0,.43,.86],tops=[],overlap=Math.min(.004,depth*.1);let invalid=false;
+      for(const row of rows){const points=[];for(const u of us){const point=window.TrackGeometry.surfacePoint(row,u,-depth*.5),height=undersideAt(index,point);
+        if(height===null){invalid=true;break;}points.push({...point,y:height+overlap});}tops.push(points);if(invalid)break;}
+      if(invalid)return false;
+      const base={kind:'trackPier',index,x:p.x,z:p.z,hx:.65,hz:.6,...dir,ground},points=tops.flat().map(v=>local(base,v)),beam={...base,hx:Math.max(...points.map(v=>Math.abs(v.x)))+.05,hz:Math.max(...points.map(v=>Math.abs(v.z)))+.05};
+      // Reject blocked sites before sampling the road in detail. Include room
+      // for the other road's kerbs and walls as well as its slab.
+      if(Math.min(...tops.flat().map(v=>v.y))-ground<.85 || sites.some(s=>Math.hypot(s.x-base.x,s.z-base.z)<8) || !onGround(base,terrain.bounds) || !hasGround(base,terrain) || lowerRoadAt({...beam,hx:beam.hx+.85,hz:beam.hz+.85},index,Math.max(...tops.flat().map(v=>v.y))))return false;
+      // A straight edge between bank/roughness samples can cut through a
+      // curved or bumpy road between its endpoints. Sample the actual mesh
+      // along every exposed top edge and lower its neighbouring vertices by
+      // the needed amount, preserving the overall profile and clearance.
+      const reductions=us.map(()=>0);
+      function clearance(a,b){let excess=0;for(let sample=1;sample<32;sample++){
+        const t=sample/32,point={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t},height=undersideAt(index,point);
+        if(height===null){invalid=true;return 0;}excess=Math.max(excess,point.y-height-overlap);
+      }return excess>1e-6?excess+.005:0;}
+      for(let i=0;i<us.length-1;i++){const amount=Math.max(clearance(tops[0][i],tops[0][i+1]),clearance(tops[1][i],tops[1][i+1]));reductions[i]=Math.max(reductions[i],amount);reductions[i+1]=Math.max(reductions[i+1],amount);}
+      for(const i of [0,us.length-1])reductions[i]=Math.max(reductions[i],clearance(tops[0][i],tops[1][i]));
+      if(invalid)return false;for(const row of tops)row.forEach((point,i)=>point.y-=reductions[i]);
+      const minTop=Math.min(...tops.flat().map(v=>v.y));
+      if(minTop-ground<.85)return false;
+      const underside=tops.map(row=>row.map((v,i)=>({...v,y:v.y-(i===2?.55:i===0||i===4?.18:.36)})));
+      const halfX=Math.min(.55,p.width*.1),halfZ=halfLength*.75;
+      const point=(x,y,z)=>({x:p.x+dir.lx*x+dir.fx*z,y,z:p.z+dir.lz*x+dir.fz*z});
+      const bottom=[point(-halfX,ground,-halfZ),point(halfX,ground,-halfZ),point(halfX,ground,halfZ),point(-halfX,ground,halfZ)];
+      function beamBottomAt(v){
+        for(let i=0;i<us.length-1;i++)for(const [a,b,c] of [[underside[0][i],underside[0][i+1],underside[1][i+1]],[underside[0][i],underside[1][i+1],underside[1][i]]]){
+          const dx1=b.x-a.x,dz1=b.z-a.z,dx2=c.x-a.x,dz2=c.z-a.z,denom=dx1*dz2-dx2*dz1;if(Math.abs(denom)<1e-10)continue;
+          const dx=v.x-a.x,dz=v.z-a.z,u=(dx*dz2-dx2*dz)/denom,w=(dx1*dz-dx*dz1)/denom;
+          if(u>=-1e-6 && w>=-1e-6 && u+w<=1+1e-6)return a.y+(b.y-a.y)*u+(c.y-a.y)*w;
+        }return null;
+      }
+      const heights=bottom.map(beamBottomAt);if(heights.some(y=>y===null || y-ground<.25))return false;
+      const pillarTop=Math.max(...heights)+.02,upper=bottom.map((v,i)=>({...v,y:heights[i]+.02})),visualStart=visual.triangles;
+      for(let i=0;i<4;i++)face(bottom[i],bottom[(i+1)%4],upper[(i+1)%4],upper[i],true);
+      for(let i=0;i<us.length-1;i++){
+        face(tops[0][i],tops[0][i+1],underside[0][i+1],underside[0][i],true);
+        face(tops[1][i+1],tops[1][i],underside[1][i],underside[1][i+1],true);
+        face(underside[0][i],underside[0][i+1],underside[1][i+1],underside[1][i]);
+      }
+      face(tops[0][0],underside[0][0],underside[1][0],tops[1][0],true);
+      face(tops[1].at(-1),underside[1].at(-1),underside[0].at(-1),tops[0].at(-1),true);
+      // Fill any clearance left by the conservative beam edge with a thin
+      // vertical web that meets the real underside, including on rough roads.
+      function joinDeck(a,b){const samples=[];for(let sample=0;sample<=32;sample++){
+        const t=sample/32,lower={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t},height=undersideAt(index,lower);
+        if(height===null)return;samples.push({lower,upper:{...lower,y:height+overlap}});
+      }
+      // The underside is piecewise planar. Collapse collinear samples to
+      // keep ordinary sloped and banked supports inexpensive to render.
+      const indices=[0];function simplify(first,last){let error=0,split=-1;
+        for(let i=first+1;i<last;i++){const t=(i-first)/(last-first),difference=Math.abs(samples[i].upper.y-(samples[first].upper.y*(1-t)+samples[last].upper.y*t));if(difference>error){error=difference;split=i;}}
+        if(error>.003){simplify(first,split);simplify(split,last);}else indices.push(last);
+      }simplify(0,32);
+      for(let i=1;i<indices.length;i++){const a=samples[indices[i-1]],b=samples[indices[i]];
+        if(a.upper.y-a.lower.y>.002 || b.upper.y-b.lower.y>.002)face(a.lower,b.lower,b.upper,a.upper,true);
+      }}
+      if(reductions.some(value=>value>0)){
+        for(let i=0;i<us.length-1;i++){joinDeck(tops[0][i],tops[0][i+1]);joinDeck(tops[1][i],tops[1][i+1]);}
+        joinDeck(tops[0][0],tops[1][0]);joinDeck(tops[0].at(-1),tops[1].at(-1));
+      }
+      sites.push({...base,beam,top:minTop,pillarTop,visualStart,visualEnd:visual.triangles});
+      return true;
+    }
+    for(const candidate of candidates){
+      // Search both ways along the same uninterrupted elevated run, including
+      // across section joins, without entering a gap or a ground-wall section.
+      for(const offset of [0,-2,2,-4,4,-6,6]){
+        let distance=candidate.distance+offset;if(distance<0 || distance>candidate.total)continue;
+        let found=false;
+        for(const item of candidate.run){
+          if(distance<=item.piece.length){found=place(item.index,distance/item.piece.length);break;}
+          distance-=item.piece.length;
+        }
+        if(found)break;
+      }
+    }
+    return {visual,collision,sites};
+  }
+  // Automatically place a modest number of street lamps after all other
+  // scenery has been planned. They are a player preference, not TS2 data.
+  function lampposts(runtime,terrain,scenery=null){
+    const fixtures=[],sites=[],visual=buffer(),bulbs=buffer(),collision={positions:[]},ground=terrain.height;
+    const occupied=scenery?[...(scenery.supportSites??[]),...(scenery.placements??[]),...(scenery.placements??[]).flatMap(p=>p.access?[p.access]:[]),...(scenery.tyreStacks??[]),...(scenery.ponds??[]),...(scenery.trees??[]),...(scenery.rocks??[]),...(scenery.bushes??[]),...(scenery.cityBuildings??[])]:[];
+    const segments=[];
+    runtime.pieces.forEach((piece,index)=>{if(piece.isGap)return;for(let i=1;i<piece.poses.length;i++){
+      const a=piece.poses[i-1],b=piece.poses[i],footprint=[window.TS2.roadPoint(a,1),window.TS2.roadPoint(a,-1),window.TS2.roadPoint(b,-1),window.TS2.roadPoint(b,1)];
+      segments.push({index,a,b,footprint,minX:Math.min(...footprint.map(p=>p.x))-.8,maxX:Math.max(...footprint.map(p=>p.x))+.8,minZ:Math.min(...footprint.map(p=>p.z))-.8,maxZ:Math.max(...footprint.map(p=>p.z))+.8});
+    }});
+    const obstructed=site=>occupied.some(other=>Number.isFinite(other.x) && Number.isFinite(other.z) && Number.isFinite(other.hx) && Number.isFinite(other.hz) && intersectsRect(site,other));
+    const candidates=[];let straight=[];
+    function flush(){const total=straight.reduce((n,item)=>n+item.piece.length,0);if(total>=10){
+      const count=Math.max(1,Math.round(total/50));for(let n=0;n<count;n++){
+        let d=(n+.5)*total/count;for(const item of straight){if(d<=item.piece.length){candidates.push({index:item.index,fraction:d/item.piece.length});break;}d-=item.piece.length;}
+      }}straight=[];}
+    runtime.pieces.forEach((piece,index)=>{
+      if(piece.isGap){flush();return;}
+      if(piece.isCurve){flush();const count=Math.max(1,Math.ceil(Math.abs(piece.angle)/90));for(let n=0;n<count;n++)candidates.push({index,fraction:(n+.5)/count});}
+      else straight.push({piece,index});
+    });flush();
+    const covered=new Set(terrain.coveredIndices??[]);
+    // Index terrain faces once rather than scanning the entire grass mesh for
+    // every candidate. Placement is rerun on previews and track rebuilds.
+    const groundCells=new Map(),cellSize=12,positions=terrain.ground.positions;
+    for(let i=0;i<positions.length;i+=9){
+      const a={x:positions[i],z:positions[i+2]},b={x:positions[i+3],z:positions[i+5]},c={x:positions[i+6],z:positions[i+8]};
+      for(let x=Math.floor(Math.min(a.x,b.x,c.x)/cellSize);x<=Math.floor(Math.max(a.x,b.x,c.x)/cellSize);x++)for(let z=Math.floor(Math.min(a.z,b.z,c.z)/cellSize);z<=Math.floor(Math.max(a.z,b.z,c.z)/cellSize);z++){
+        const key=x+','+z;if(!groundCells.has(key))groundCells.set(key,[]);groundCells.get(key).push([a,b,c]);
+      }
+    }
+    const groundAt=p=>(groundCells.get(Math.floor(p.x/cellSize)+','+Math.floor(p.z/cellSize))??[]).some(([a,b,c])=>{
+      const ab=(b.x-a.x)*(p.z-a.z)-(b.z-a.z)*(p.x-a.x),bc=(c.x-b.x)*(p.z-b.z)-(c.z-b.z)*(p.x-b.x),ca=(a.x-c.x)*(p.z-c.z)-(a.z-c.z)*(p.x-c.x);
+      return ab>=-EPS && bc>=-EPS && ca>=-EPS || ab<=EPS && bc<=EPS && ca<=EPS;
+    });
+    const groundUnder=site=>[-1,0,1].every(x=>[-1,0,1].every(z=>groundAt(at(site,x*site.hx*.98,z*site.hz*.98))));
+    for(const candidate of candidates){
+      const piece=runtime.pieces[candidate.index];if(covered.has(candidate.index))continue;
+      let placed=false;
+      for(const shift of [0,-.12,.12,-.24,.24]){if(placed)break;const fraction=candidate.fraction+shift;if(fraction<.05 || fraction>.95)continue;
+        const p=window.TrackRace.at(piece,fraction),dir=basis(p.yaw);
+        for(const side of [sites.length%2?1:-1,sites.length%2?-1:1]){
+          const edge=window.TS2.roadPoint(p,side);if(edge.y>ground+.6)continue;
+          const x=edge.x+dir.lx*side*(window.TS2.EDGE_WIDTH+.35),z=edge.z+dir.lz*side*(window.TS2.EDGE_WIDTH+.35),site={x,z,hx:.25,hz:.25,...dir};
+          if(sites.some(s=>Math.hypot(s.x-x,s.z-z)<8) || obstructed(site) || intersectsRoad(site,segments,candidate.index) || !onGround(site,terrain.bounds) || !groundUnder(site))continue;
+          const y=ground,head={x:x-dir.lx*side*1.15,y:y+3.5,z:z-dir.lz*side*1.15};
+          sites.push({...site,y,side,index:candidate.index});fixtures.push({...head,tx:head.x-dir.lx*side*1.5,ty:p.y+.15,tz:head.z-dir.lz*side*1.5,kind:'post'});placed=true;break;
+        }
+      }
+    }
+    // Bridge bodies remain scenery; only this small fixture belongs to lamps.
+    for(const p of scenery?.placements??[])if(p.kind==='footbridge' || p.kind==='tyre'){
+      const road=runtime.pieces[p.index],pose=road?window.TrackRace.at(road,.5):null;
+      fixtures.push({x:p.x,y:p.ground+(p.kind==='footbridge'?3.12:4.08),z:p.z,tx:p.x,ty:(pose?.y??p.ground)+.15,tz:p.z,kind:'bridge'});
+    }
+    function box(site,x,y,z,w,h,l,color,target=visual,solid=false){
+      const point=(a,b,c)=>({x:site.x+site.lx*a+site.fx*c,y:site.y+b,z:site.z+site.lz*a+site.fz*c});
+      const a=point(x-w/2,y,z-l/2),b=point(x+w/2,y,z-l/2),c=point(x+w/2,y,z+l/2),d=point(x-w/2,y,z+l/2),
+        A=point(x-w/2,y+h,z-l/2),B=point(x+w/2,y+h,z-l/2),C=point(x+w/2,y+h,z+l/2),D=point(x-w/2,y+h,z+l/2);
+      for(const face of [[a,d,c,b],[A,B,C,D],[a,b,B,A],[b,c,C,B],[c,d,D,C],[d,a,A,D]])target.quad(...face,color);
+      if(solid)for(const face of [[a,b,B,A],[b,c,C,B],[c,d,D,C],[d,a,A,D]])for(const v of [face[0],face[1],face[2],face[0],face[2],face[3]])collision.positions.push(v.x,v.y,v.z);
+    }
+    for(const site of sites){box(site,0,0,0,.16,3.55,.16,0x929da3,visual,true);box(site,-site.side*.55,3.43,0,1.2,.13,.14,0x929da3);box(site,-site.side*1.15,3.37,0,.5,.16,.38,0x596269);box(site,-site.side*1.15,3.35,0,.36,.04,.26,0xffdc8a,bulbs);}
+    for(const fixture of fixtures)if(fixture.kind==='bridge'){const site={...fixture,lx:1,lz:0,fx:0,fz:1};box(site,0,-.05,0,.35,.05,.35,0xffdc8a,bulbs);}
+    return {visual,bulbs,collision,sites,fixtures};
+  }
+  window.TrackScenery={plan,planTyreStacks,planNature,generate,enabled,lampposts,elevatedSupports};
 })();

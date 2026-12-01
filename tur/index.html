@@ -8,9 +8,9 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/branding/TUR_favicon_32x32.png">
   <link rel="shortcut icon" href="assets/branding/favicon.ico">
   <link rel="stylesheet" href="css/style.css?v=race2">
-  <link rel="stylesheet" href="css/editor-theme.css">
-  <link rel="stylesheet" href="css/garage.css?v=car-preview1">
-  <link rel="stylesheet" href="css/race-hud.css?v=touch4">
+  <link rel="stylesheet" href="css/editor-theme.css?v=ground-mesh1">
+  <link rel="stylesheet" href="css/garage.css?v=shop-art1">
+  <link rel="stylesheet" href="css/race-hud.css?v=results-redesign1">
   <script defer src="assets/vendor/three-r152/three.min.js"></script>
   <script defer src="js/track-code.js?v=boost1"></script>
   <script defer src="data/track-packs.js?v=tur-championship1"></script>
@@ -18,22 +18,22 @@
   <script defer src="js/boost.js?v=boost100accel"></script>
   <script defer src="js/geometry.js?v=boost3"></script>
   <script defer src="js/terrain.js"></script>
-  <script defer src="js/scenery.js"></script>
-  <script defer src="js/editor.js?v=boost1"></script>
-  <script defer src="js/vehicle.js?v=local-braking1"></script>
+  <script defer src="js/scenery.js?v=elevated-supports-joined3"></script>
+  <script defer src="js/editor.js?v=set-first1"></script>
+  <script defer src="js/vehicle.js?v=champ-upgrades1"></script>
   <script defer src="js/controller.js"></script>
   <script defer src="js/touch-controls.js?v=touch3"></script>
   <script defer src="js/ai.js?v=car-setups1"></script>
   <script defer src="js/audio.js?v=car-setups1"></script>
   <script defer src="js/skids.js"></script>
-  <script defer src="js/driving.js?v=car-setups1"></script>
+  <script defer src="js/driving.js?v=results-redesign1"></script>
   <script defer src="js/library.js"></script>
   <script defer src="js/packs.js?v=embedded-championship1"></script>
   <script defer src="js/builder-packs.js"></script>
-  <script defer src="js/championship.js"></script>
-  <script defer src="js/menu-controls.js?v=support1"></script>
-  <script defer src="js/garage.js?v=car-preview1"></script>
-  <script defer src="js/app.js?v=random-race1"></script>
+  <script defer src="js/championship.js?v=champ-upgrades1"></script>
+  <script defer src="js/menu-controls.js?v=parts-navigation1"></script>
+  <script defer src="js/garage.js?v=parts-store1"></script>
+  <script defer src="js/app.js?v=shop-art1"></script>
   <script defer src="js/editor-ui.js"></script>
 </head>
 <body class="menu-mode">
@@ -66,6 +66,12 @@
         <label class="menu-field">Checkpoint sound <select id="optionsCheckpointSound" aria-label="Choose checkpoint sound"><option value="speech">Voice announcement</option><option value="beep">Beep</option></select></label>
         <p class="menu-hint">Only the checkpoint changes; countdown, lap and finish announcements stay the same.</p>
         <div class="menu-sound-settings">
+          <label class="menu-check"><input id="optionsLampposts" type="checkbox"> Lampposts</label>
+          <p class="menu-hint">Lampposts can affect performance. Turn them off if nighttime races run slowly. Bridge structures remain.</p>
+          <label class="menu-check"><input id="optionsLampShadows" type="checkbox"> Lamppost light shadows</label>
+          <p class="menu-hint">Shadows can significantly reduce performance. Recommended for higher-performance devices.</p>
+        </div>
+        <div class="menu-sound-settings">
           <label class="menu-check"><input id="optionsEngineSound" type="checkbox" checked> Enable driving sound</label>
           <label class="menu-field"><span>Master volume <output id="optionsEngineVolumeValue">35%</output></span><input id="optionsEngineVolume" type="range" min="0" max="100" value="35" step="1" data-menu-step="5" aria-label="Master volume"></label>
           <label class="menu-check"><input id="optionsTyreSound" type="checkbox" checked> Tyre and surface sounds</label>
@@ -92,7 +98,11 @@
           <section class="garage-centre" aria-label="Current vehicle preview"><div class="garage-stage"><div class="garage-stage-title"><span>YOUR VEHICLE</span><strong id="garageBodyTitle">Basic car</strong><small id="garagePreviewLabel">Balanced setup</small></div>
             <canvas id="garageCarPreview" class="garage-car-preview" role="img" aria-label="3D preview of the selected car"></canvas>
             <span id="garagePreviewMessage" class="garage-stage-note">Current in-game car</span></div>
-            <div class="garage-performance"><h2>Build overview</h2><div class="garage-metrics"><div><small>TOP SPEED</small><strong id="garageTopSpeed">—</strong></div><div><small>ENGINE PULL</small><strong id="garageAcceleration">—</strong></div><div><small>DRIVE</small><strong id="garageDriveMetric">—</strong></div><div><small>STEERING</small><strong id="garageSteeringMetric">—</strong></div></div><p>Actual handling also depends on the surface, slope and your driving.</p></div>
+            <div class="garage-performance"><h2>Build overview</h2><div class="garage-metrics"><div><small>TOP SPEED</small><strong id="garageTopSpeed">—</strong></div><div><small>ENGINE PULL</small><strong id="garageAcceleration">—</strong></div><div><small>DRIVE</small><strong id="garageDriveMetric">—</strong></div><div><small>STEERING</small><strong id="garageSteeringMetric">—</strong></div></div>
+              <p>Applied → preview. Percentages compare components with the standard setup; they are indicators, not lap-time predictions.</p>
+              <div class="garage-comparison"><div><span>Speed limit</span><strong id="garageCompareSpeed">—</strong></div><div><span>Engine pull</span><strong id="garageComparePull">—</strong></div><div><span>Road cornering</span><strong id="garageCompareCorner">—</strong></div><div><span>Loose-surface traction</span><strong id="garageCompareLoose">—</strong></div><div><span>Suspension damping</span><strong id="garageCompareStability">—</strong></div></div>
+              <p>Road cornering combines tarmac tyre grip with steering; loose traction averages gravel, dirt and mud tyre grip. Suspension damping indicates spring response. Surface, slope, drivetrain and your driving also matter. Championship upgrades are shown between races.</p>
+            </div>
           </section>
           <section class="garage-panel garage-tuning"><h2><span aria-hidden="true">⚒</span> Upgrades &amp; tuning</h2>
             <div class="garage-part pink"><div class="garage-part-title">Engine &amp; power</div><div class="garage-adjust"><span>Engine</span><button id="garageEnginePrev" type="button" aria-label="Previous engine">−</button><strong id="garageEngineValue">—</strong><button id="garageEngineNext" type="button" aria-label="Next engine">+</button></div><p id="garageEngineHelp"></p></div>
@@ -139,16 +149,36 @@
           <p id="menuChampPackInfo" class="champ-pack-info"></p>
           <div class="menu-actions race-setup-actions"><button id="menuChampCancelNew" type="button" hidden>Back to final standings</button></div>
           <p class="race-setup-note" title="Points: 10, 8, 6, 5, 4, 3, 2, 1. Ties share points; wins then total time break championship ties. You start last each race. Sprint tracks run once. Random choices are saved per race. Progress and bests are stored in this browser.">Race the pack, earn points and save your best times.</p>
-          <details class="menu-set champ-bests"><summary>Personal bests for this pack</summary><p class="menu-hint">Race time starts at Go; lap time starts at the line. Records use the actual direction and lap count; vehicle setups, environments and lighting share records.</p><ol id="menuChampSetupBests" class="championship-list"></ol></details>
+          <details class="menu-set champ-bests"><summary>Personal bests for this pack</summary><p class="menu-hint">Race time starts at Go; lap time starts at the line. Records use the actual direction and lap count; vehicle setups, upgrades, environments and lighting share records.</p><ol id="menuChampSetupBests" class="championship-list"></ol></details>
         </div>
         <div id="menuChampProgress" class="champ-progress" hidden>
           <h2 id="menuChampTitle"></h2><p id="menuChampProgressText" class="champ-progress-text"></p>
           <h3>Championship standings</h3><ol id="menuChampStandings" class="championship-list"></ol>
+          <div id="menuChampUpgrades" class="champ-upgrades" hidden>
+            <h3>Between races</h3><p id="menuChampCredits"></p>
+            <p>Championship points determine the standings. Credits are separate and can be spent on upgrades for this championship.</p>
+            <div class="champ-upgrade-actions"><button id="menuChampOpenShop" type="button">Open parts store →</button></div>
+          </div>
           <div class="menu-actions race-setup-actions"><button id="menuChampContinue" class="menu-primary" type="button">Continue to next race <b>&rarr;</b></button><button id="menuChampNew" class="menu-primary" type="button" hidden>New championship <b>&rarr;</b></button><button id="menuChampDiscard" type="button">Discard championship...</button></div>
-          <details class="menu-set champ-bests"><summary>Track personal bests</summary><p class="menu-hint">Race time starts at Go; lap time starts at the line. Times are saved in this browser by track, direction and lap count. Different vehicle setups, difficulties, environments and lighting share records.</p><ol id="menuChampBests" class="championship-list"></ol></details>
+          <details class="menu-set champ-bests"><summary>Track personal bests</summary><p class="menu-hint">Race time starts at Go; lap time starts at the line. Times are saved in this browser by track, direction and lap count. Different vehicle setups, upgrades, difficulties, environments and lighting share records.</p><ol id="menuChampBests" class="championship-list"></ol></details>
         </div>
         <p id="menuChampStatus" class="menu-status" role="status" aria-live="polite"></p>
         <div class="race-navigation" aria-label="Navigation instructions"><div id="champHelpKeyboard"><span><kbd>&uarr;&darr;</kbd> Navigate</span><span><kbd>&larr;&rarr;</kbd> Change</span><span><kbd>Enter</kbd> Select</span><span><kbd>Esc</kbd> Back</span></div><div id="champHelpController" hidden><span><kbd>D-pad / Left Stick</kbd> Navigate</span><span><kbd>&larr;&rarr;</kbd> Change</span><span><kbd>A</kbd> Select</span><span><kbd>B</kbd> Back</span></div></div>
+      </section>
+      <section id="menuChampShop" class="parts-store" aria-label="Championship parts store" hidden>
+        <div class="parts-heading"><div><p class="garage-kicker">TUR / CHAMPIONSHIP WORKSHOP</p><h1>PARTS STORE <em>+ COMPARE</em></h1><p>Compare upgrades before you buy. Credits and upgrades are for this championship.</p></div><div class="parts-credit"><img src="assets/ui/shop/credits_stack.png" alt=""><div><small>CHAMPIONSHIP CREDITS</small><strong id="shopCredits">0</strong></div></div></div>
+        <div class="parts-layout">
+          <aside class="parts-panel parts-vehicle"><h2>◆ My vehicle</h2><h3 id="shopCarName"></h3><span id="shopCarSetup" class="parts-badge"></span><canvas id="shopCarPreview" aria-label="Your current car" role="img"></canvas>
+            <h4>Current performance</h4><div class="parts-stat"><span><img src="assets/ui/shop/icon_speed.svg" alt="">Top speed</span><strong id="shopTopSpeed"></strong></div><div class="parts-stat"><span><img src="assets/ui/shop/icon_acceleration.svg" alt="">Engine pull</span><strong id="shopPull"></strong></div><div class="parts-stat"><span><img src="assets/ui/shop/icon_grip.svg" alt="">Tyre grip</span><strong id="shopGrip"></strong></div>
+            <h4>Choose category</h4><div class="parts-categories" role="group" aria-label="Upgrade category"><button id="shopCategoryEngine" type="button"><img src="assets/ui/shop/icon_engine.svg" alt=""><span>Engine</span><img class="parts-chevron" src="assets/ui/shop/icon_chevron.svg" alt=""></button><button id="shopCategoryTyres" type="button"><img src="assets/ui/shop/icon_tyres.svg" alt=""><span>Tyres</span><img class="parts-chevron" src="assets/ui/shop/icon_chevron.svg" alt=""></button><button id="shopCategorySuspension" type="button"><img src="assets/ui/shop/icon_suspension.svg" alt=""><span>Suspension</span><small>Coming later</small></button><button id="shopCategorySteering" type="button"><img src="assets/ui/shop/icon_steering.svg" alt=""><span>Steering</span><small>Coming later</small></button><button id="shopCategoryArmour" type="button"><img src="assets/ui/shop/icon_armour.svg" alt=""><span>Armour</span><small>Coming later</small></button></div>
+          </aside>
+          <section class="parts-panel parts-catalog"><h2><img id="shopCatalogIcon" src="assets/ui/shop/icon_engine.svg" alt=""><span id="shopCatalogHeading">Engine upgrades</span></h2><p id="shopCatalogHelp"></p><div class="parts-cards" aria-label="Upgrade stages">
+            <button id="shopStage0" class="parts-card" type="button"><img id="shopStage0Art" class="parts-card-icon" src="assets/ui/shop/engine_l0.png" alt=""><span class="parts-card-content"><strong>Standard</strong><span id="shopStage0Effect">Base performance</span><span id="shopStage0Metric" class="parts-card-metric"></span><span class="parts-card-bars" aria-hidden="true"><span id="shopStage0CurrentBar"></span><span id="shopStage0TargetBar"></span></span><span id="shopStage0Secondary" class="parts-card-secondary"></span></span><small id="shopStage0Status">Included</small></button>
+            <button id="shopStage1" class="parts-card" type="button"><img id="shopStage1Art" class="parts-card-icon" src="assets/ui/shop/engine_l1.png" alt=""><span class="parts-card-content"><strong>Stage 1</strong><span id="shopStage1Effect">+4% improvement</span><span id="shopStage1Metric" class="parts-card-metric"></span><span class="parts-card-bars" aria-hidden="true"><span id="shopStage1CurrentBar"></span><span id="shopStage1TargetBar"></span></span><span id="shopStage1Secondary" class="parts-card-secondary"></span></span><small id="shopStage1Status">120 credits</small></button>
+            <button id="shopStage2" class="parts-card" type="button"><img id="shopStage2Art" class="parts-card-icon" src="assets/ui/shop/engine_l2.png" alt=""><span class="parts-card-content"><strong>Stage 2</strong><span id="shopStage2Effect">+8% total improvement</span><span id="shopStage2Metric" class="parts-card-metric"></span><span class="parts-card-bars" aria-hidden="true"><span id="shopStage2CurrentBar"></span><span id="shopStage2TargetBar"></span></span><span id="shopStage2Secondary" class="parts-card-secondary"></span></span><small id="shopStage2Status">260 credits</small></button>
+          </div><p class="parts-note">Blue shows current performance. The second bar shows that stage: green for higher, red for lower and blue for unchanged. Values are relative to the standard setup. Stages are purchased in order and follow component changes during this championship.</p></section>
+          <section class="parts-panel parts-compare"><h2><img src="assets/ui/shop/icon_cart.svg" alt=""> Compare &amp; buy</h2><div class="parts-compare-stages"><div><small>CURRENT</small><img id="shopCompareCurrentArt" src="assets/ui/shop/engine_l0.png" alt=""><strong id="shopCurrentStage"></strong></div><img class="parts-compare-arrow" src="assets/ui/shop/compare_chevrons.png" alt=""><div><small>SELECTED</small><img id="shopCompareSelectedArt" src="assets/ui/shop/engine_l1.png" alt=""><strong id="shopSelectedStage"></strong></div></div><h4>Performance comparison</h4><p id="shopComparison"></p><div id="shopCompareMetrics" class="parts-compare-metrics"><div><strong id="shopComparePrimary"></strong><span class="parts-card-bars" aria-hidden="true"><span id="shopComparePrimaryCurrent"></span><span id="shopComparePrimaryTarget"></span></span></div><div><strong id="shopCompareSecondary"></strong><span class="parts-card-bars" aria-hidden="true"><span id="shopCompareSecondaryCurrent"></span><span id="shopCompareSecondaryTarget"></span></span></div></div><p id="shopDescription" class="parts-detail"></p><p id="menuChampUpgradeStatus" class="parts-status" role="status" aria-live="polite"></p><button id="shopBuy" class="parts-buy" type="button">Buy upgrade</button><button id="menuChampGarage" class="parts-secondary" type="button">Change car setup</button></section>
+        </div><p class="parts-note">Arrow keys or D-pad: left/right switches panels; up/down selects items. Enter or A: select or buy. Esc or B: back.</p><footer class="parts-footer"><button id="shopBack" type="button">← Championship standings</button><button id="shopNextRace" type="button">Continue to next race →</button></footer>
       </section>
       <section id="menuAI" class="menu-card menu-subpage" hidden>
         <button id="menuAIBack" class="menu-back" type="button">&larr; Workshop</button><p class="menu-eyebrow">WATCH &bull; TUNE &bull; EXPERIMENT</p><h1>AI <em>workshop.</em></h1>
@@ -222,6 +252,7 @@
   </main>
   <button id="backToMenu" class="back-to-menu" type="button">&larr; Main menu</button>
   <div id="viewport" aria-label="Interactive 3D track preview"></div>
+  <div id="editorTriangleSummary" class="editor-triangle-summary" title="Generated track, terrain, scenery and markings, including hidden layers. Vehicles, tyre marks and editor guides are excluded. This is not a hardware limit."><span>Track triangles</span> <strong id="editorTriangleCount">—</strong><span>Terrain</span> <strong id="editorTerrainTriangleCount">—</strong></div>
   <div id="trackStartMarker" class="editor-start-marker" hidden role="img" aria-label="Track start">
     <span id="trackStartArrow" class="editor-start-arrow" aria-hidden="true">▲</span><span class="editor-start-label">Track start</span>
   </div>
@@ -315,6 +346,8 @@
         <button id="splitSection" class="editor-split" type="button" title="Split selected section in half" aria-label="Split selected section in half">Split</button>
         <button id="insertSection" type="button">Add after</button>
       </div>
+      <button id="setFirstSection" class="editor-wide" type="button">Set selected piece as first</button>
+      <p class="help">Moves earlier pieces to the end. An open track or generated auto-close may change shape; you can undo.</p>
       <div class="actions minor editor-delete-actions"><button id="deleteSection" class="editor-danger" type="button" aria-controls="deleteConfirm" aria-expanded="false">Delete section</button></div>
       <div id="deleteConfirm" class="editor-delete-confirm" role="group" aria-label="Confirm section deletion" hidden><p id="deleteConfirmText"></p><div class="actions minor"><button id="confirmDeleteSection" class="editor-danger" type="button" aria-describedby="deleteConfirmText">Confirm delete</button><button id="cancelDeleteSection" type="button" aria-describedby="deleteConfirmText">Cancel</button></div></div>
       <label class="field"><input id="autoClose" type="checkbox"> Auto-close track</label>
@@ -383,6 +416,7 @@
 </div></details><details class="inspector-group pink"><summary><span class="group-icon" aria-hidden="true">&#9637;</span>Starting position &amp; appearance</summary><div class="group-body"><div class="editor-grid"><label class="field">Start level <input id="globalStartLevel" type="number" step="any" aria-label="Starting elevation level"></label>
 <label class="field editor-wide">Default edge style <select id="globalEdge"></select></label>
 <label class="field editor-wide"><input id="globalWallToGround" type="checkbox"> Extend raised sides to ground by default</label>
+<p class="help">Raised sections without ground walls get automatic pillars where the ground is clear. Lower roads are kept unobstructed.</p>
 <label class="field editor-wide">Starting material <select id="globalStartSurface"></select></label></div></div></details><details id="startingOverrides" class="inspector-group purple"><summary><span class="group-icon" aria-hidden="true">◒</span>Starting overrides</summary><div class="group-body"><div class="editor-grid"><label class="field editor-wide">Starting edge override <select id="globalStartEdge"></select></label>
 <label class="field editor-wide">Starting width override (m) <input id="globalStartWidth" type="number" min="0.01" step="any" aria-label="Starting width override"></label>
 <label class="field">Start left bank (m) <input id="globalStartLeft" type="number" step="any" placeholder="Level (0)" aria-label="Starting left bank"></label>
@@ -453,12 +487,13 @@
         <label><input id="showFences" type="checkbox" checked><span>Fences</span></label>
         <label><input id="showWireframe" type="checkbox"><span>Track wireframe</span></label>
         <label><input id="showGround" type="checkbox" checked><span>Terrain</span></label>
+        <label><input id="showGroundMesh" type="checkbox"><span>Terrain mesh edges</span></label>
         <label><input id="showCheckpoints" type="checkbox" checked><span>Checkpoints</span></label>
         <label><input id="showStartFinish" type="checkbox" checked><span>Start / finish</span></label>
         <label><input id="showDebug" type="checkbox"><span>Debug guides</span></label>
         <label><input id="showSkids" type="checkbox" checked><span>Tyre marks</span></label>
       </div>
-      <p class="help">Race marking visibility also applies in Test Drive. Hidden lines and arrows still detect crossings and time your run.</p>
+      <p class="help">Terrain mesh edges are an editor-only view of the ground triangles. Race marking visibility also applies in Test Drive. Hidden lines and arrows still detect crossings and time your run.</p>
       <label class="field">Automatic-edge preview <select id="sideMode"><option value="auto">Follow saved track styles</option><option value="kerbs">Preview automatic edges as kerbs</option><option value="walls">Preview automatic edges as walls</option></select></label>
       <p class="help">Preview choices are temporary; explicit styles still take priority. Save edge choices under Track settings or on a section.</p>
       <label class="field">Terrain inspection view <select id="groundLevel"><option value="zero" selected>At saved terrain height</option><option value="lowered">Lowered below roads · editor inspection</option></select></label>
@@ -553,17 +588,28 @@
       <button id="quickPauseButton" type="button" aria-label="Pause race">Ⅱ <span>PAUSE</span></button>
     </div>
     <div id="quickCountdown" hidden aria-live="assertive"></div>
+    <div id="quickResultsBackdrop" class="quick-results-backdrop" hidden aria-hidden="true"></div>
     <section id="quickFinished" class="quick-results" hidden aria-label="Race results">
-      <div class="quick-results-kicker">RACE RESULTS</div>
-      <h1>FINISHED</h1>
-      <p id="quickResultsTrack" class="quick-track-detail"></p>
-      <p id="quickResultsStatus"></p>
-      <ol id="quickResultsList" aria-label="Finishing order and race times"></ol>
-      <div id="quickChampionshipSummary" class="quick-championship" hidden><strong>CHAMPIONSHIP STANDINGS</strong><ol id="quickChampionshipStandings"></ol><p id="quickChampionshipStatus"></p></div>
+      <img class="quick-results-logo" src="assets/branding/TUR_main_logo.png" alt="TUR — Totally Unrealistic Racing">
+      <div class="quick-results-content"><div class="quick-results-columns">
+      <div class="quick-results-race">
+        <div class="quick-results-kicker">RACE RESULTS</div>
+        <h1><img src="assets/ui/results/finished_flag.png" alt=""> FINISHED</h1>
+        <p id="quickResultsTrack" class="quick-track-detail"></p>
+        <p id="quickResultsStatus"></p>
+        <ol id="quickResultsList" aria-label="Finishing order and race times"></ol>
+      </div>
+      <div id="quickChampionshipSummary" class="quick-championship" hidden>
+        <div class="quick-championship-title"><img src="assets/ui/results/trophy_laurels.png" alt=""><strong>CHAMPIONSHIP STANDINGS</strong></div>
+        <ol id="quickChampionshipStandings" aria-label="Championship standings"></ol>
+        <div id="quickChampionshipReward" class="quick-championship-reward" hidden><img src="assets/ui/results/credits.png" alt=""><div><strong id="quickChampionshipRewardText"></strong><span id="quickChampionshipBalance"></span></div></div>
+        <p id="quickChampionshipStatus" role="status"></p>
+      </div></div></div>
       <div id="quickResultsActions" class="quick-results-actions" hidden>
-        <button id="quickResultsNext" type="button" hidden>Next race <span>&middot; A / Enter</span></button>
-        <button id="quickResultsReplay" type="button">Race again <span>· X / Enter</span></button>
-        <button id="quickResultsExit" type="button">Back to menu <span>· B / Esc</span></button>
+        <button id="quickResultsNext" type="button" hidden>Next race <span>A / Enter</span></button>
+        <button id="quickResultsUpgrades" type="button" hidden>Championship upgrades <span>X</span></button>
+        <button id="quickResultsReplay" type="button">Race again <span>X / Enter</span></button>
+        <button id="quickResultsExit" type="button">Back to menu <span>B / Esc</span></button>
       </div>
     </section>
     <div id="quickPauseOverlay" hidden>
