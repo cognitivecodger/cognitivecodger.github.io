@@ -5,6 +5,12 @@
   const UPGRADE_COSTS=Object.freeze([120,260]);
   const reward=rank=>150+(rank===1?30:rank===2?20:rank===3?10:0);
   const validTime=value=>Number.isFinite(value) && value>=0;
+  const defaultRoster=count=>Array.from({length:count},(_,index)=>index);
+  function validateRoster(value,count){
+    if(value===undefined)return defaultRoster(count);
+    if(!Array.isArray(value)||value.length!==count||new Set(value).size!==count||value.some(index=>!Number.isInteger(index)||index<0||index>=window.TrackRacingAI.DRIVERS.length))throw Error('Invalid championship driver roster.');
+    return value.slice();
+  }
   function options(value){
     if(!value || !Number.isInteger(value.opponents) || value.opponents<1 || value.opponents>7 || !['easy','normal','hard'].includes(value.difficulty) || ![1,3,5].includes(value.laps) || !['normal','reverse','random'].includes(value.direction))throw Error('Invalid championship race settings.');
     const lighting=value.lighting??'default',environment=value.environment??'default';
@@ -33,9 +39,15 @@
     if(!value || !['lap','sprint'].includes(value.mode) || !Array.isArray(value.finishers) || value.finishers.length!==field || !Array.isArray(value.laps) || value.laps.some(t=>!validTime(t)))throw Error('Invalid championship result.');
     const names=new Set();let players=0;
     const finishers=value.finishers.map(item=>{
-      if(!item || typeof item.name!=='string' || !item.name || names.has(item.name) || !Number.isInteger(item.rank) || item.rank<1 || item.rank>field || !validTime(item.time))throw Error('Invalid championship finisher.');
-      names.add(item.name);if(item.player)players++;
-      return {name:item.name,rank:item.rank,time:item.time,player:!!item.player};
+      if(!item || typeof item.name!=='string' || !item.name || !Number.isInteger(item.rank) || item.rank<1 || item.rank>field || !validTime(item.time))throw Error('Invalid championship finisher.');
+      const identity=item.player?null:window.TrackRacingAI.identifyDriver(item.driverId,item.name);
+      const name=identity?.name??item.name;
+      if(names.has(name))throw Error('Duplicate championship finisher.');
+      names.add(name);if(item.player)players++;
+      const {body,colour}=item.appearance??{};
+      const appearance=(Object.hasOwn(window.TrackDrive.CAR_BODIES,body)||window.TrackCarBodies.isBodyId(body))
+        && Number.isInteger(colour)&&colour>=0&&colour<=0xffffff?{body,colour}:null;
+      return {name,rank:item.rank,time:item.time,player:!!item.player,...(identity?{driverId:identity.id}:{}),...(appearance?{appearance}:{})};
     });
     if(players!==1 || !finishers.some(item=>item.player && item.name==='You'))throw Error('Championship result has no player.');
     return {mode:value.mode,finishers,laps:value.laps.slice()};
@@ -44,8 +56,10 @@
     if(!active)return [];
     const rows=new Map();
     for(const race of active.results)for(const item of race.finishers){
-      if(!rows.has(item.name))rows.set(item.name,{name:item.name,player:item.player,points:0,wins:0,time:0});
-      const row=rows.get(item.name);row.points+=POINTS[item.rank-1]??0;row.wins+=Number(item.rank===1);row.time+=item.time;
+      const key=item.driverId??item.name;
+      if(!rows.has(key))rows.set(key,{name:item.name,player:item.player,points:0,wins:0,time:0});
+      const row=rows.get(key);row.points+=POINTS[item.rank-1]??0;row.wins+=Number(item.rank===1);row.time+=item.time;
+      if(item.appearance)row.appearance=item.appearance;
     }
     return [...rows.values()].sort((a,b)=>b.points-a.points || b.wins-a.wins || a.time-b.time || a.name.localeCompare(b.name));
   }
@@ -66,13 +80,20 @@
       const credits=a.credits===undefined?results.reduce((sum,r)=>sum+reward(r.finishers.find(f=>f.player).rank),0):a.credits;
       const upgrades=a.upgrades??{engine:0,tyres:0};
       if(!Number.isSafeInteger(credits)||credits<0 || !upgrades || !['engine','tyres'].every(key=>Number.isInteger(upgrades[key])&&upgrades[key]>=0&&upgrades[key]<=2))throw Error('Invalid championship upgrade progress.');
-      return {version:1,active:{pack,settings,results,races,credits,upgrades:{engine:upgrades.engine,tyres:upgrades.tyres}},bests};
+      const aiBuild=window.TrackVehicle.resolveBuild(a.aiBuild??'balanced').selection;
+      const roster=validateRoster(a.roster,settings.opponents);
+      return {version:1,active:{pack,settings,results,races,aiBuild,roster,credits,upgrades:{engine:upgrades.engine,tyres:upgrades.tyres}},bests};
     }
     function read(){const raw=available().getItem(KEY);if(raw===null)return {version:1,active:null,bests:[]};try{return validate(JSON.parse(raw));}catch(error){throw Error('Could not read championship progress: '+error.message);}}
     function write(state){const text=JSON.stringify(state);available().setItem(KEY,text);return JSON.parse(text);}
     function start(state,pack,settings){
       if(state.active && state.active.results.length<state.active.pack.tracks.length)throw Error('Continue or discard the current championship first.');
-      const snapshot=window.TrackPacks.validate(pack),resolved=options(settings),active={pack:snapshot,settings:resolved,results:[],races:racePlan(snapshot,resolved,random),credits:0,upgrades:{engine:0,tyres:0}};return write({...state,active});
+      const snapshot=window.TrackPacks.validate(pack),resolved=options(settings),aiBuild=window.TrackVehicle.resolveBuild(settings.aiBuild??'balanced').selection;
+      const roster=defaultRoster(resolved.opponents);
+      // Eight permanent drivers share seven places in a full player grid.
+      // Change the last seat only. Keep the selection for all rounds.
+      if(roster.length===7&&Math.random()<.5)roster[6]=7;
+      const active={pack:snapshot,settings:resolved,results:[],races:racePlan(snapshot,resolved,random),aiBuild,roster,credits:0,upgrades:{engine:0,tyres:0}};return write({...state,active});
     }
     function finish(state,entry){
       const active=state.active,index=active?.results.length;
@@ -85,6 +106,7 @@
     function purchase(state,kind){
       const active=state.active;if(!active || !['engine','tyres'].includes(kind))throw Error('Choose an available championship upgrade.');
       if(active.results.length===0 || active.results.length>=active.pack.tracks.length)throw Error('Upgrades are available between championship races.');
+      if(window.TrackPacks.raceRules(active.pack,active.results.length).upgrades===false)throw Error('The next race uses factory equipment.');
       const upgrades=active.upgrades??{engine:0,tyres:0},stage=upgrades[kind],price=UPGRADE_COSTS[stage];
       if(price===undefined)throw Error('This component is already at the maximum stage.');
       if(active.credits<price)throw Error('Not enough championship credits.');

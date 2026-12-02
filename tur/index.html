@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="css/style.css?v=race2">
   <link rel="stylesheet" href="css/editor-theme.css?v=ground-mesh1">
   <link rel="stylesheet" href="css/garage.css?v=shop-art1">
-  <link rel="stylesheet" href="css/race-hud.css?v=results-redesign1">
+  <link rel="stylesheet" href="css/race-hud.css?v=results-car1">
   <script defer src="assets/vendor/three-r152/three.min.js"></script>
   <script defer src="js/track-code.js?v=boost1"></script>
   <script defer src="data/track-packs.js?v=tur-championship1"></script>
@@ -23,17 +23,20 @@
   <script defer src="js/vehicle.js?v=champ-upgrades1"></script>
   <script defer src="js/controller.js"></script>
   <script defer src="js/touch-controls.js?v=touch3"></script>
-  <script defer src="js/ai.js?v=car-setups1"></script>
+  <script defer src="js/ai.js?v=unified-ai1"></script>
+  <script defer src="js/ai-racing.js?v=unified-ai1"></script>
+  <script defer src="js/lap-recording.js?v=3"></script>
   <script defer src="js/audio.js?v=car-setups1"></script>
   <script defer src="js/skids.js"></script>
-  <script defer src="js/driving.js?v=results-redesign1"></script>
+  <script defer src="js/car-bodies.js?v=blockform2"></script>
+  <script defer src="js/driving.js?v=random-bodies1"></script>
   <script defer src="js/library.js"></script>
-  <script defer src="js/packs.js?v=embedded-championship1"></script>
+  <script defer src="js/packs.js?v=unified-ai1"></script>
   <script defer src="js/builder-packs.js"></script>
-  <script defer src="js/championship.js?v=champ-upgrades1"></script>
+  <script defer src="js/championship.js?v=results-car1"></script>
   <script defer src="js/menu-controls.js?v=parts-navigation1"></script>
-  <script defer src="js/garage.js?v=parts-store1"></script>
-  <script defer src="js/app.js?v=shop-art1"></script>
+  <script defer src="js/garage.js?v=blockform1"></script>
+  <script defer src="js/app.js?v=results-car1"></script>
   <script defer src="js/editor-ui.js"></script>
 </head>
 <body class="menu-mode">
@@ -129,7 +132,6 @@
           <div class="race-row"><label for="menuRaceLaps" class="race-row-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 0c4-3 7 3 14 0v10c-7 3-10-3-14 0m0-5c4-3 7 3 14 0"/></svg><span>Laps per circuit</span></label><div class="race-choice"><button id="menuRaceLapsPrev" class="race-step" type="button" tabindex="-1" aria-label="Previous laps per circuit">&#8249;</button><select id="menuRaceLaps" aria-label="Choose the number of laps"><option value="1">1 lap</option><option value="3" selected>3 laps</option><option value="5">5 laps</option></select><button id="menuRaceLapsNext" class="race-step" type="button" tabindex="-1" aria-label="Next laps per circuit">&#8250;</button></div></div>
         </div>
         <p id="menuRaceStatus" class="menu-status" role="status" aria-live="polite"></p>
-        <p class="race-setup-note" title="Unmarked tracks receive temporary race markers. You start behind the field. Normal and Hard rivals use sport engines with an acceleration advantage; Easy uses the standard setup. Sprints finish once; lap races use the selected lap count.">Temporary race markers are added when needed.</p>
         <div class="race-navigation" aria-label="Navigation instructions"><div id="raceHelpKeyboard"><span><kbd>&uarr;&darr;</kbd> Navigate</span><span><kbd>&larr;&rarr;</kbd> Change</span><span><kbd>Enter</kbd> Select</span><span><kbd>Esc</kbd> Back</span></div><div id="raceHelpController" hidden><span><kbd>D-pad / Left Stick</kbd> Navigate</span><span><kbd>&larr;&rarr;</kbd> Change</span><span><kbd>A</kbd> Select</span><span><kbd>B</kbd> Back</span></div></div>
       </section>
       <section id="menuChampionship" class="menu-card menu-subpage race-setup-card championship-card" aria-label="Championship" hidden>
@@ -147,7 +149,7 @@
             <div class="race-row"><label for="menuChampEnvironment" class="race-row-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 14h4l-3 4h12l-3-4h4L12 3zm0 15v3"/></svg><span>Environment</span></label><div class="race-choice"><button id="menuChampEnvironmentPrev" class="race-step" type="button" tabindex="-1" aria-label="Previous environment">&#8249;</button><select id="menuChampEnvironment" aria-label="Choose the championship environment"><option value="default">Track default</option><option value="grasslands">Grasslands</option><option value="desert">Desert Canyon</option><option value="snow">Snowy</option><option value="autumn">Autumn Woodland</option><option value="volcanic">Volcanic</option><option value="city">City</option><option value="random">Random per race</option></select><button id="menuChampEnvironmentNext" class="race-step" type="button" tabindex="-1" aria-label="Next environment">&#8250;</button></div></div>
           </div>
           <p id="menuChampPackInfo" class="champ-pack-info"></p>
-          <div class="menu-actions race-setup-actions"><button id="menuChampCancelNew" type="button" hidden>Back to final standings</button></div>
+          <div class="menu-actions race-setup-actions"><button id="menuChampSetupGarage" type="button" hidden>Choose eligible car setup</button><button id="menuChampCancelNew" type="button" hidden>Back to final standings</button></div>
           <p class="race-setup-note" title="Points: 10, 8, 6, 5, 4, 3, 2, 1. Ties share points; wins then total time break championship ties. You start last each race. Sprint tracks run once. Random choices are saved per race. Progress and bests are stored in this browser.">Race the pack, earn points and save your best times.</p>
           <details class="menu-set champ-bests"><summary>Personal bests for this pack</summary><p class="menu-hint">Race time starts at Go; lap time starts at the line. Records use the actual direction and lap count; vehicle setups, upgrades, environments and lighting share records.</p><ol id="menuChampSetupBests" class="championship-list"></ol></details>
         </div>
@@ -159,7 +161,7 @@
             <p>Championship points determine the standings. Credits are separate and can be spent on upgrades for this championship.</p>
             <div class="champ-upgrade-actions"><button id="menuChampOpenShop" type="button">Open parts store →</button></div>
           </div>
-          <div class="menu-actions race-setup-actions"><button id="menuChampContinue" class="menu-primary" type="button">Continue to next race <b>&rarr;</b></button><button id="menuChampNew" class="menu-primary" type="button" hidden>New championship <b>&rarr;</b></button><button id="menuChampDiscard" type="button">Discard championship...</button></div>
+          <div class="menu-actions race-setup-actions"><button id="menuChampContinue" class="menu-primary" type="button">Continue to next race <b>&rarr;</b></button><button id="menuChampRoundGarage" type="button" hidden>Change car setup</button><button id="menuChampNew" class="menu-primary" type="button" hidden>New championship <b>&rarr;</b></button><button id="menuChampDiscard" type="button">Discard championship...</button></div>
           <details class="menu-set champ-bests"><summary>Track personal bests</summary><p class="menu-hint">Race time starts at Go; lap time starts at the line. Times are saved in this browser by track, direction and lap count. Different vehicle setups, upgrades, difficulties, environments and lighting share records.</p><ol id="menuChampBests" class="championship-list"></ol></details>
         </div>
         <p id="menuChampStatus" class="menu-status" role="status" aria-live="polite"></p>
@@ -182,11 +184,18 @@
       </section>
       <section id="menuAI" class="menu-card menu-subpage" hidden>
         <button id="menuAIBack" class="menu-back" type="button">&larr; Workshop</button><p class="menu-eyebrow">WATCH &bull; TUNE &bull; EXPERIMENT</p><h1>AI <em>workshop.</em></h1>
-        <p class="menu-intro">Run a race without a player car and tune individual drivers as you watch.</p>
+        <p class="menu-intro">Watch and tune AI drivers, or join them on the track.</p>
         <label class="menu-field">Track pack <select id="menuAIPack" aria-label="Choose a track pack for the workshop"></select></label>
         <label class="menu-field">Track <select id="menuAITrack" aria-label="Choose a workshop track"></select></label>
         <label class="menu-field">AI cars <select id="menuAICount"><option value="1">1 car</option><option value="2" selected>2 cars</option><option value="3">3 cars</option><option value="4">4 cars</option><option value="5">5 cars</option><option value="6">6 cars</option><option value="7">7 cars</option><option value="8">8 cars</option></select></label>
+        <label class="menu-field">Your participation <select id="menuAIPlayer"><option value="watch">Watch AI only</option><option value="race">Join as player</option></select></label>
         <label class="menu-field">Starting difficulty <select id="menuAIDifficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>
+        <label class="menu-field">Driver personalities <select id="menuAITrafficPersonality"><option value="mixed">Each driver's own personality</option><option value="reference">Professional reference</option><option value="professional">The Professional</option><option value="bully">The Bully</option><option value="technician">The Technician</option><option value="charger">The Charger</option><option value="strategist">The Strategist</option><option value="opportunist">The Opportunist</option><option value="defender">The Defender</option><option value="wildcard">The Wildcard</option></select></label>
+        <p class="menu-hint">Personalities influence passing, following, defending and line variation.</p>
+        <div class="menu-actions"><button id="menuAILoadConfig" type="button">Import AI configuration</button> <button id="menuAIExportConfig" type="button">Export AI configuration</button><button id="menuAIReference" type="button">Restore Normal Reference V1</button><button id="menuAIClearConfig" type="button">Use difficulty defaults</button><input id="menuAIConfigFile" type="file" accept=".json,application/json" hidden></div>
+        <p id="menuAIConfigStatus" class="menu-hint" role="status">Difficulty defaults selected.</p>
+        <label class="menu-field">Equipment <select id="menuAIEquipment"><option value="difficulty">Assorted factory equipment</option><option value="equal">Match current player setup</option></select></label>
+        <p class="menu-hint">Difficulty changes the driving decisions. Equipment determines the car's performance.</p>
         <label class="menu-field">Race direction <select id="menuAIDirection"><option value="normal">Normal</option><option value="reverse">Reverse</option></select></label>
         <label class="menu-field">Laps <select id="menuAILaps"><option value="1" selected>1 lap</option><option value="3">3 laps</option><option value="5">5 laps</option></select></label>
         <div class="menu-actions"><button id="menuAIStart" class="menu-primary" type="button">Start workshop <b>&rarr;</b></button></div>
@@ -626,6 +635,8 @@
         <button id="quickStatsFps" type="button" aria-pressed="false">FPS: Off</button>
         <button id="quickStatsTriangles" type="button" aria-pressed="false">Track triangles: Off</button>
         <button id="quickStatsRoute" type="button" aria-pressed="false">Route diagnostics: Off</button>
+        <button id="quickExportLap" type="button">Export time-trial telemetry</button>
+        <p id="quickLapRecordingStatus" class="quick-performance-help" aria-live="polite"></p>
         <button id="quickRestart" type="button">Restart race</button>
         <button id="quickExit" type="button">Back to menu</button>
         <p class="quick-performance-help">Track triangles include terrain, scenery and markings; cars and tyre marks are excluded.</p>
@@ -750,7 +761,7 @@
       <label class="field"><input id="enableController" type="checkbox" checked> Enable Xbox-style controller</label>
       <label class="field">Input sampling <select id="driveControllerRate"><option value="60">Standard · 60 reads/second</option><option value="30">Compatibility · 30 reads/second</option></select></label>
       <p class="help"><a class="controller-link" href="controller-check.html" target="_blank" rel="noopener">Open lightweight controller check ↗</a></p>
-    <p class="help">RT accelerate · LT brake / reverse · left stick steer<br>Right stick orbit / tilt · D-pad move aim point<br>LB / RB zoom out / in · right-stick click recenter<br>Select / View recover to track · A handbrake<br>X reset to spawn · Y return to editor<br>Menu pause · choose views in Camera view</p>
+    <p class="help">RT accelerate · LT brake / reverse · left stick steer<br>Right stick orbit / tilt<br>LB / RB zoom out / in · right-stick click recenter<br>Select / View recover to track · A handbrake<br>X reset to spawn · Y return to editor<br>Menu pause · choose views in Camera view</p>
       <p class="help">W / ↑ accelerate · S / ↓ brake and reverse<br>A / D or ← / → steer · Space handbrake<br>Q recover · P pause · R reset to spawn · Esc editor</p>
       <p class="help">Handbrake turn: build speed, steer and hold A / Space briefly, then release and countersteer. Donut: hold accelerator + steering + handbrake. Loose surfaces slide more easily; mud makes the turn much slower.</p>
       <p class="help">Handbrake practice · wide pads in Examples provides room to experiment. Start timed run places the car inside the first gravel pad.</p>
@@ -760,7 +771,7 @@
   <div id="carLocator" hidden aria-hidden="true"><span>▲</span></div>
   <aside id="aiWorkshopHud" class="ai-workshop-hud" hidden aria-label="AI workshop controls">
     <div class="ai-workshop-heading"><div><small>TUR LAB</small><h2>AI workshop</h2></div><button id="aiWorkshopExit" type="button">&larr; Main menu</button></div>
-    <div class="ai-workshop-actions"><button id="aiWorkshopPause" type="button">Pause</button><button id="aiWorkshopRestart" type="button">Restart race</button></div>
+    <div class="ai-workshop-actions"><button id="aiWorkshopPause" type="button">Pause</button><button id="aiWorkshopRestart" type="button">Restart race</button><button id="aiWorkshopRecover" type="button" hidden>Recover car</button></div>
     <details class="drive-details"><summary>Performance display</summary>
       <label class="field"><input id="workshopStatsFps" type="checkbox"> Show FPS</label>
       <label class="field"><input id="workshopStatsTriangles" type="checkbox"> Show track triangles</label>
@@ -772,19 +783,35 @@
     <label class="field">Selected driver <select id="aiWorkshopCar"></select></label>
     <label class="field">Personality <select id="aiPersonalityList" aria-label="Choose personality for selected driver"></select></label>
     <p id="aiCurrentPersonality" class="help" role="status"></p>
+    <p id="aiPersonalityDescription" class="help"></p>
     <button id="aiPersonalityLoad" type="button">Apply personality to selected car</button>
-    <div class="ai-workshop-actions"><button id="aiFollow" type="button" aria-pressed="true">Follow selected</button><button id="aiFree" type="button" aria-pressed="false">Free camera</button></div>
+    <div class="ai-workshop-actions"><button id="aiFollowPlayer" type="button" aria-pressed="false" hidden>Follow your car</button><button id="aiFollow" type="button" aria-pressed="true">Follow selected AI</button><button id="aiFree" type="button" aria-pressed="false">Free camera</button></div>
+    <p id="aiWorkshopPlayerInfo" class="help" hidden>Drive: W/A/S/D or controller · Space handbrake · Q / View recover · P / Menu pause. After editing a field, click the track to return control to your car.</p>
     <label class="field">Camera view <select id="aiWorkshopCamera"><option value="overview">Angled overview</option><option value="chase">Chase</option><option value="top">Top-down</option><option value="topChase">Top-down chase</option></select></label>
     <label class="field">Projection <select id="aiWorkshopProjection"><option value="perspective">Perspective</option><option value="orthographic">Orthographic</option></select></label>
     <p class="help">Drag to orbit; right-drag pans in free camera. Mouse wheel zooms. Right stick also orbits.</p>
     <label class="field"><input id="aiWorkshopGuide" type="checkbox"> Show steering target</label>
     <label class="field"><input id="aiWorkshopCornerGuide" type="checkbox"> Show corner look-ahead</label>
     <label class="field"><input id="aiWorkshopBrakingGuide" type="checkbox"> Show corner braking point</label>
+        <label class="field"><input id="aiWorkshopLineGuide" type="checkbox"> Show racing line &amp; speed</label>
+        <p class="help">Line colours show the planned speed: red is slower, green is faster. Gaps are omitted.</p>
+        <div class="ai-workshop-actions"><button id="aiLoadHumanLap" type="button">Load recorded human lap</button><input id="aiHumanLapFile" type="file" accept=".json,application/json" hidden></div>
+        <label class="field">Recorded lap <select id="aiHumanLapNumber" aria-label="Recorded human lap"><option value="1">Lap 1</option></select></label>
+        <label class="field"><input id="aiHumanLapGuide" type="checkbox"> Show recorded human path</label>
+        <p id="aiHumanComparison" class="help" role="status">Load an exported Time Trial recording to compare.</p>
     <p class="help">Cyan: steering target. Yellow: corner look-ahead. Red: estimated braking point, shown when a bend needs slowing. Traffic and edge braking are separate.</p>
+        <p class="help">Cyan shows the steering target. Yellow and red show the estimated corner and braking guides used by safety manoeuvres.</p>
     <p id="aiWorkshopSummary" class="help"></p>
     <details class="drive-details"><summary>Driver diagnostics</summary><pre id="aiWorkshopInfo" class="ai-workshop-info"></pre></details>
     <h3>Driver personality</h3><p class="help">Changes apply to the selected car immediately. Restart keeps your edits.</p>
-    <p class="help">Preferred line chooses left or right across the road; 0 is the centre. Steering look-ahead is how far ahead the driver aims; corner look-ahead controls when it prepares for bends. Straight speed sets a fraction of the difficulty-adjusted maximum. Corner speed runs from 0.10 to 2.00: 1.00 keeps the normal bend calculation, while higher values make the driver bolder, up to the car's maximum speed. The AI considers bend sharpness and braking distance; higher corner speed does not add grip. Higher brake lateness means braking later; handbrake 0 disables it.</p>
+    <p class="help">Traffic traits tune passing, following and line variation. Straight speed, corner speed and steering look-ahead tune the racing controller. The other driving controls tune its safety manoeuvres.</p>
+    <details class="drive-details"><summary>Traffic traits</summary>
+      <label class="field">Passing side (left to right) <output id="aiPassSideValue"></output><input id="aiPassSide" type="range" min="-1" max="1" step=".05"></label>
+      <label class="field">Following gap <output id="aiHeadwayValue"></output><input id="aiHeadway" type="range" min=".85" max="1.15" step=".01"></label>
+      <label class="field">Line bias (left to right) <output id="aiLineBiasValue"></output><input id="aiLineBias" type="range" min="-.35" max=".35" step=".01"></label>
+      <label class="field">Line variation <output id="aiVariationValue"></output><input id="aiVariation" type="range" min="0" max=".25" step=".005"></label>
+      <label class="field">Defend position <output id="aiDefenseValue"></output><input id="aiDefense" type="range" min="0" max="1" step=".01"></label>
+    </details>
     <label class="field">Preferred line <output id="aiLaneValue"></output><input id="aiLane" type="range" min="-1" max="1" step=".05"></label>
     <label class="field">Straight speed <output id="aiSpeedValue"></output><input id="aiSpeed" type="range" min=".1" max="1" step=".01"></label>
     <label class="field">Corner speed <output id="aiCornerValue"></output><input id="aiCorner" type="range" min=".1" max="2" step=".01"></label>

@@ -1,23 +1,14 @@
-/* Arcade rivals drive along the ordered route using the normal car physics. */
+/* Ordered route, shared jump and safety driving, recovery and car contacts. */
 (function(){
   'use strict';
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const angle=v=>Math.atan2(Math.sin(v),Math.cos(v));
-  const DIFFICULTIES=Object.freeze({
-    easy:{label:'Easy',cornering:6,speedMultiplier:1,accelerationMultiplier:1,build:'balanced'},
-    normal:{label:'Normal',cornering:8.8,hillCornering:7.3,speedMultiplier:1.25,accelerationMultiplier:1.05,build:{engine:'sport',tyres:'allround',suspension:'standard',drivetrain:'awd',steering:'standard',assist:'off'}},
-    hard:{label:'Hard',cornering:10,hillCornering:8,speedMultiplier:1.5,accelerationMultiplier:1.1,build:{engine:'sport',tyres:'allround',suspension:'standard',drivetrain:'awd',steering:'sport',assist:'basic'}}
-  });
-  function create(runtime,direction=1,difficulty='normal',engine=null){
-    const profile=DIFFICULTIES[difficulty]??DIFFICULTIES.normal;
-    const hilly=runtime.pieces.some(piece=>Math.abs(piece.end.y-piece.start.y)>.25);
-    const reverseHills=hilly && direction===-1 && (difficulty==='normal' || difficulty==='hard');
-    const cornering=reverseHills?7:hilly?(profile.hillCornering??profile.cornering):profile.cornering;
-    // Keep the stronger engine on hills, while using predictable steering on
-    // the more difficult elevation changes and close bridge approaches.
-    let build=hilly && difficulty==='hard'?{...profile.build,steering:'standard',assist:'off'}:profile.build;
-    if(engine){const selection=window.TrackVehicle.resolveBuild(build).selection;build={...selection,engine};}
-    const topSpeed=window.TrackVehicle.resolveBuild(build).engine.maxSpeed*profile.speedMultiplier;
+  const DIFFICULTIES=Object.freeze({easy:{label:'Easy'},normal:{label:'Normal'},hard:{label:'Hard'}});
+  function create(runtime,direction=1,vehicle='balanced',upgrades=null){
+    const build=window.TrackVehicle.resolveBuild(vehicle).selection;
+    const hilly=runtime.pieces.some(piece=>Math.abs(piece.end.y-piece.start.y)>.25),reverseHills=hilly&&direction===-1;
+    const cornering=hilly?(reverseHills?7:8):10;
+    const topSpeed=window.TrackVehicle.resolveBuild(build).engine.maxSpeed;
     const segments=[],pieces=runtime.pieces.map(()=>[]);let total=0;
     for(let index=0;index<runtime.pieces.length;index++){
       const poses=runtime.pieces[index].poses;
@@ -57,6 +48,8 @@
       const part=segments[lo],t=clamp((distance-part.start)/part.length,0,1);
       return {x:part.a.x+(part.b.x-part.a.x)*t,z:part.a.z+(part.b.z-part.a.z)*t,
         y:part.a.y+(part.b.y-part.a.y)*t,width:(part.a.width??8)+((part.b.width??8)-(part.a.width??8))*t,
+        leftWidth:window.TS2.halfWidth(part.a,dir)+(window.TS2.halfWidth(part.b,dir)-window.TS2.halfWidth(part.a,dir))*t,
+        rightWidth:window.TS2.halfWidth(part.a,-dir)+(window.TS2.halfWidth(part.b,-dir)-window.TS2.halfWidth(part.a,-dir))*t,
         bankLeft:(part.a.bankLeft??0)+((part.b.bankLeft??0)-(part.a.bankLeft??0))*t,
         bankRight:(part.a.bankRight??0)+((part.b.bankRight??0)-(part.a.bankRight??0))*t,
         bankCurve:(part.a.bankCurve??0)+((part.b.bankCurve??0)-(part.a.bankCurve??0))*t,
@@ -96,26 +89,14 @@
       }
       return best??{distance:dir===1?0:total,score:Infinity};
     }
-    function input(state){
-      const location=locate(state),speed=Math.hypot(state.vx,state.vz),look=clamp(3+speed*.38,3,9);
-      const target=point(location.distance+dir*look),near=point(location.distance+dir*2),far=point(location.distance+dir*14);
-      const bend=Math.abs(angle(far.yaw-near.yaw))/12;
-      const targetSpeed=clamp(Math.sqrt(cornering/Math.max(.02,bend)),5,topSpeed);
-      const desired=Math.atan2(target.x-state.x,target.z-state.z),error=angle(desired-state.yaw);
-      const steer=-clamp(error*1.5,-1,1);
-      const throttle=speed>targetSpeed+1.2?-.5:speed>targetSpeed?0:1;
-      return {throttle,steer,handbrake:false};
-    }
-    const driverCornerFactor=hilly?(difficulty==='hard'?(reverseHills?1.12:1.08):difficulty==='normal'?(reverseHills?1.25:1.16):1.25):difficulty==='hard'?1.9:difficulty==='normal'?1.7:1.3;
-    const cornerBrakeBuffer=hilly?(reverseHills?(difficulty==='normal'?2.75:2.3):(difficulty==='hard'?1.7:2)):5;
-    const cornerDangerLook=hilly && !reverseHills?9:6;
+    const driverCornerFactor=hilly?(reverseHills?1.12:1.08):1.9;
+    const cornerBrakeBuffer=hilly?(reverseHills?2.3:1.7):5;
+    const cornerDangerLook=hilly&&!reverseHills?9:6;
     const curvatureFloor=hilly?.02:.001;
-    // Steep curved bridge approaches have much less margin than an ordinary
-    // corner; retain their previous planning until the road levels out.
-    const slopeCornerFactor=reverseHills?(difficulty==='hard'?1.02:driverCornerFactor):hilly?(difficulty==='hard'||difficulty==='normal'?1:1.15):driverCornerFactor;
-    const slopeBrakeBuffer=reverseHills?(difficulty==='hard'?1.8:cornerBrakeBuffer):hilly?1.2:cornerBrakeBuffer;
-    const slopeDangerLook=hilly && !reverseHills?12:cornerDangerLook;
-    return {input,locate,point,nextJump,total,closed,direction:dir,build,speedMultiplier:profile.speedMultiplier,accelerationMultiplier:profile.accelerationMultiplier,cornering,driverCornerFactor,cornerBrakeBuffer,cornerDangerLook,curvatureFloor,topSpeed,hilly,slopeCornerFactor,slopeBrakeBuffer,slopeDangerLook,pieceCount:pieces.length,isGap:index=>!!runtime.pieces[index]?.isGap};
+    const slopeCornerFactor=reverseHills?1.02:hilly?1:driverCornerFactor;
+    const slopeBrakeBuffer=reverseHills?1.8:hilly?1.2:cornerBrakeBuffer;
+    const slopeDangerLook=hilly&&!reverseHills?12:cornerDangerLook;
+    return {locate,point,nextJump,total,closed,direction:dir,build,upgrades,cornering,driverCornerFactor,cornerBrakeBuffer,cornerDangerLook,curvatureFloor,topSpeed,hilly,slopeCornerFactor,slopeBrakeBuffer,slopeDangerLook,pieceCount:pieces.length,isGap:index=>!!runtime.pieces[index]?.isGap};
   }
   // Deterministic individual styles keep difficulty meaningful and replays
   // reproducible. The blue driver is especially bold; these settings change
@@ -152,7 +133,7 @@
   // Each car remembers its own chosen line, avoiding rapid left/right flips.
   // Other vehicles are sampled together before physics advances, so decisions
   // do not depend on which AI happened to be updated first.
-  function createDriver(nav,index,initial,dimensions,options={}){
+  function createSafetyDriver(nav,index,initial,dimensions,options={}){
     let style=defaultPersonality(index);
     const random=typeof options.random==='function'?options.random:Math.random;
     const init=nav.locate(initial),origin=nav.point(init.distance);
@@ -194,7 +175,10 @@
       }
       return {cap:insideCorner?cornerCap:Math.min(straightCap,cornerCap),cornerBrake,horizon,brakingPlan};
     }
-    function planJump(s,position=nav.locate(s)){
+    function planJump(s,position=nav.locate(s),physicalStyle=null){
+      // Callers may request a fixed physical-planning policy so a driver's
+      // preferred pace or braking personality cannot change the safe window.
+      const jumpStyle=physicalStyle??style;
       if(!nav.nextJump || s.routeValid===false || nav.isGap(nav.point(position.distance).index))return null;
       const jump=nav.nextJump(position.distance);if(!jump || !jump.straight || jump.gapLength<.1)return null;
       const dir=nav.direction,lip=nav.point(jump.launch-dir*.1),before=nav.point(jump.launch-dir*2.1);
@@ -221,15 +205,15 @@
       // A margin allows for suspension and a less-than-perfect launch. If the
       // car cannot reach that speed, don't restrict its run-up.
       const minimum=clearSpeed*1.18,target=Math.max(minimum,idealSpeed*.96);
-      const boost=clamp(Number.isFinite(s.boostLevel)?s.boostLevel:0,0,1),straightCap=nav.topSpeed*style.speed*(1+(window.TrackBoost?.SPEED_GAIN??.5)*boost);
+      const boost=clamp(Number.isFinite(s.boostLevel)?s.boostLevel:0,0,1),straightCap=nav.topSpeed*jumpStyle.speed*(1+(window.TrackBoost?.SPEED_GAIN??.5)*boost);
       if(minimum>=straightCap*.98 || target>=straightCap*.99)return null;
       const speed=Math.hypot(s.vx,s.vz),grip=clamp(Number.isFinite(s.aiBrakeGrip)?s.aiBrakeGrip:1,.05,2),drag=Math.max(0,Number.isFinite(s.aiSurfaceDrag)?s.aiSurfaceDrag:0);
       const here=nav.point(position.distance),approachGrade=Math.min(0,(lip.y-here.y)/Math.max(1,jump.distance));
       const downhill=-gravity*approachGrade/(1+approachGrade*approachGrade),speedMultiplier=nav.speedMultiplier??1;
       const deceleration=Math.max(2,9.5*grip+.7+drag+.012/(speedMultiplier*speedMultiplier)*target*target-downhill);
-      const brakingDistance=Math.max(0,(speed*speed-target*target)/(2*deceleration)),brakingPoint=brakingDistance/style.brake+2+dimensions.length*.5;
+      const brakingDistance=Math.max(0,(speed*speed-target*target)/(2*deceleration)),brakingPoint=brakingDistance/jumpStyle.brake+2+dimensions.length*.5;
       return {...jump,target,minimum,landingStraight,brakingPoint,
-        active:jump.distance<=Math.max(style.look,brakingPoint),
+        active:jump.distance<=Math.max(jumpStyle.look,brakingPoint),
         brake:speed>target+.25 && speed>minimum*1.02 && jump.distance>dimensions.length && jump.distance<=brakingPoint};
     }
     function input(self,field,dt=1/60){
@@ -378,5 +362,5 @@
     if(closing<0){if(closing<-.8){const events=a.soundImpacts??(a.soundImpacts={});events.metal=Math.max(events.metal??0,-closing);}const impulse=-closing*.55;a.vx-=normal.x*impulse;a.vz-=normal.z*impulse;b.vx+=normal.x*impulse;b.vz+=normal.z*impulse;}
     return true;
   }
-  window.TrackAI={create,createDriver,updateStuck,collide,DIFFICULTIES,STYLES,PERSONALITY_FIELDS,defaultPersonality,personality,STUCK_SECONDS};
+  window.TrackAI={create,createSafetyDriver,updateStuck,collide,DIFFICULTIES,STYLES,PERSONALITY_FIELDS,defaultPersonality,personality,STUCK_SECONDS};
 })();

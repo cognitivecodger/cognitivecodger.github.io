@@ -12,6 +12,34 @@
     return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
   }
   function title(value,label){if(typeof value!=='string'||!value.trim()||value.trim().length>80)throw Error(`${label} must be 1-80 characters.`);return value.trim();}
+  function validateRaceRules(value){
+    if(value===undefined)return undefined;
+    if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid pack race rules.');
+    const rules={};
+    if(value.permittedVehicles!==undefined){
+      if(!Array.isArray(value.permittedVehicles)||!value.permittedVehicles.length||value.permittedVehicles.some(id=>!window.TrackVehicle.PRESETS.some(preset=>preset.id===id)))throw Error('Choose valid permitted vehicle presets.');
+      rules.permittedVehicles=[...new Set(value.permittedVehicles)];
+    }
+    if(value.aiVehicles!==undefined){
+      if(!Array.isArray(value.aiVehicles)||!value.aiVehicles.length||value.aiVehicles.length>8)throw Error('Specify one to eight AI vehicle builds.');
+      rules.aiVehicles=value.aiVehicles.map(build=>window.TrackVehicle.resolveBuild(build).selection);
+    }
+    for(const key of ['upgrades','boostPads','weapons','matchPlayerUpgrades']){
+      if(value[key]===undefined)continue;
+      if(typeof value[key]!=='boolean')throw Error(`Race rule ${key} must be true or false.`);
+      rules[key]=value[key];
+    }
+    if(value.specials!==undefined){
+      if(!['classic','specials'].includes(value.specials))throw Error('Race rule specials must be classic or specials.');
+      rules.specials=value.specials;
+    }
+    return rules;
+  }
+  function raceRules(pack,index){
+    const rules={...pack?.raceRules,...pack?.tracks[index]?.raceRules};
+    if(rules.permittedVehicles&&rules.aiVehicles?.some(build=>!rules.permittedVehicles.includes(window.TrackVehicle.resolveBuild(build).preset?.id)))throw Error('AI vehicle builds must follow the permitted preset list.');
+    return rules;
+  }
   function validate(value,allowEmpty=false){
     if(!value||![FORMAT,LEGACY_FORMAT].includes(value.format)||value.version!==1)throw Error('Unsupported track pack format or version.');
     if(typeof value.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(value.id))throw Error('Invalid pack identifier.');
@@ -25,9 +53,13 @@
       // pack entry when tracks are reordered. Older packs need no migration.
       const track={name,code:entry.code,options};
       if(typeof entry.trackId==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(entry.trackId))track.trackId=entry.trackId;
+      if(entry.raceRules!==undefined)track.raceRules=validateRaceRules(entry.raceRules);
       return track;
     });
-    return {format:FORMAT,version:1,id:value.id,name,tracks};
+    const pack={format:FORMAT,version:1,id:value.id,name,tracks};
+    if(value.raceRules!==undefined)pack.raceRules=validateRaceRules(value.raceRules);
+    for(let index=0;index<tracks.length;index++)raceRules(pack,index);
+    return pack;
   }
   function parse(text){
     if(typeof text!=='string'||text.length>MAX_TEXT)throw Error('Pack file is too large (maximum 2 MB of text).');
@@ -53,7 +85,8 @@
     const source=window.TRACKSHIFT_OFFICIAL_PACKS??[];
     if(source!==officialSource || source.length!==officialCache.length){officialCache=source.map(value=>{const pack=validate(value);if(!UUID.test(pack.id))throw Error('An official pack has an invalid UUID.');return pack;});officialSource=source;}
     // Callers may edit a copy; the read-only built-in catalogue stays intact.
-    return officialCache.map(pack=>({...pack,tracks:pack.tracks.map(track=>({...track,options:{...track.options}}))}));
+    const copyRules=entry=>entry.raceRules===undefined?{}:{raceRules:validateRaceRules(entry.raceRules)};
+    return officialCache.map(pack=>({...pack,...copyRules(pack),tracks:pack.tracks.map(track=>({...track,...copyRules(track),options:{...track.options}}))}));
   }
   // A web server cannot enumerate its directories, so the publisher lists
   // the exact pack filenames. JSON stays data and is validated like imports.
@@ -88,5 +121,5 @@
     return {loaded:true,count:packs.length,errors,changed};
   }
   function stringify(pack){const value=validate(pack);if(!UUID.test(value.id))throw Error('This older pack needs a UUID. Use Copy pack with new ID, then export the copy.');const text=JSON.stringify(value,null,2)+'\n';if(text.length>MAX_TEXT)throw Error('Pack is too large to export (maximum 2 million characters).');return text;}
-  window.TrackPacks={createStore,official,parse,stringify,validate,loadOfficialManifest,newTrackId:id,PREFIX};
+  window.TrackPacks={createStore,official,parse,stringify,validate,raceRules,loadOfficialManifest,newTrackId:id,PREFIX};
 })();

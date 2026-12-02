@@ -5,7 +5,8 @@
   const PARTS={Engine:['engine','ENGINES'],Tyres:['tyres','TYRES'],Drivetrain:['drivetrain','DRIVETRAINS'],Suspension:['suspension','SUSPENSIONS'],Steering:['steering','STEERINGS'],Assist:['assist','STEERING_ASSISTS']};
   const COLOURS={Orange:0xec963f,Blue:0x278ef6,Red:0xe64d42,Green:0x32b879,Purple:0xa35ced,White:0xdce7ec};
   const colorValid=n=>Number.isInteger(n) && Object.values(COLOURS).includes(n);
-  const validBody=value=>Object.hasOwn(window.TrackDrive.CAR_BODIES,value)?value:'basic';
+  // Retain saved IDs before the manifest finishes loading or if a file is unavailable.
+  const savedBody=value=>TrackCarBodies.isBodyId(value)?value:TrackDrive.carBody(value);
   function create(host){
     const $=id=>document.getElementById(id),catalog=window.TrackVehicle;
     let records=[],draft={...host.build().selection},colour=host.colour(),body=host.body(),writing=false,preview=null,previewObserver=null,homePreview=null;
@@ -18,10 +19,10 @@
         const names=new Set();records=data.setups.flatMap(item=>{
           const selection=validSelection(item?.selection),name=typeof item?.name==='string'?item.name.trim():'';
           if(!name || name.length>48 || names.has(name.toLowerCase()) || !selection || !colorValid(item.colour))return [];
-          names.add(name.toLowerCase());return [{name,selection,colour:item.colour,body:validBody(item.body)}];
+          names.add(name.toLowerCase());return [{name,selection,colour:item.colour,body:savedBody(item.body)}];
         }).slice(0,100);
         const active=validSelection(data.active?.selection),activeColour=data.active?.colour;
-        if(active && colorValid(activeColour)){host.setColour(activeColour);host.setBody(validBody(data.active?.body));host.setBuild(active);}
+        if(active && colorValid(activeColour)){host.setColour(activeColour);host.setBody(savedBody(data.active?.body),true);host.setBuild(active);}
       }catch(error){}
     }
     function persist(activeSelection=host.build().selection,activeColour=host.colour(),next=records){
@@ -33,6 +34,10 @@
       const custom=document.createElement('option');custom.value='custom';custom.textContent='Custom mix';custom.disabled=true;options.push(custom);
       $('garagePreset').replaceChildren(...options);
     }
+    function fillBodies(){
+      const options=TrackDrive.bodyOptions().map(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;return option;});
+      $('garageBody').replaceChildren(...options);
+    }
     function fillSaved(preferred=''){
       const options=records.map(item=>{const option=document.createElement('option');option.value=item.name;option.textContent=item.name;return option;});
       if(!options.length){const option=document.createElement('option');option.value='';option.textContent='No saved setups yet';options.push(option);}
@@ -42,20 +47,16 @@
     function closePreview(){
       previewObserver?.disconnect();previewObserver=null;
       if(!preview)return;
-      const geometries=new Set(),materials=new Set();
-      preview.scene.traverse(part=>{if(part.geometry)geometries.add(part.geometry);if(part.material)(Array.isArray(part.material)?part.material:[part.material]).forEach(material=>materials.add(material));});
-      for(const geometry of geometries)geometry.dispose();for(const material of materials)material.dispose();
+      TrackDrive.disposeVisual(preview.scene);
       preview.renderer.dispose?.();preview=null;
     }
     function closeHome(){
       if(!homePreview)return;
-      const geometries=new Set(),materials=new Set();
-      homePreview.scene.traverse(part=>{if(part.geometry)geometries.add(part.geometry);if(part.material)(Array.isArray(part.material)?part.material:[part.material]).forEach(material=>materials.add(material));});
-      for(const geometry of geometries)geometry.dispose();for(const material of materials)material.dispose();
+      TrackDrive.disposeVisual(homePreview.scene);
       homePreview.renderer.dispose?.();homePreview=null;
     }
     function showHome(canvasId='menuCarPreview'){
-      $('menuCarBody').textContent=window.TrackDrive.CAR_BODIES[host.body()]??'Basic car';
+      $('menuCarBody').textContent=TrackDrive.bodyLabel(host.body());
       $('menuCarSetup').textContent=host.build().label+' setup';
       closeHome();const canvas=$(canvasId),box=canvas.getBoundingClientRect?.();
       const width=Math.round(box?.width??canvas.clientWidth??0),height=Math.round(box?.height??canvas.clientHeight??0);
@@ -78,11 +79,10 @@
     }
     function drawPreview(){
       if(!preview)return;
-      if(preview.body!==body){
-        const old=preview.car.group,geometries=new Set(),materials=new Set();
-        old.traverse(part=>{if(part.geometry)geometries.add(part.geometry);if(part.material)materials.add(part.material);});
-        preview.scene.remove(old);for(const geometry of geometries)geometry.dispose();for(const material of materials)material.dispose();
-        preview.car=window.TrackDrive.createCarModel(colour,body);preview.car.group.position.y=.65;preview.car.group.rotation.y=-.25;preview.scene.add(preview.car.group);preview.body=body;
+      const appearance=TrackDrive.carBody(body);
+      if(preview.body!==appearance){
+        TrackDrive.disposeVisual(preview.car.group);
+        preview.car=window.TrackDrive.createCarModel(colour,appearance);preview.car.group.position.y=.65;preview.car.group.rotation.y=-.25;preview.scene.add(preview.car.group);preview.body=appearance;
       }
       const canvas=$('garageCarPreview'),box=canvas.getBoundingClientRect?.();
       const width=Math.round(box?.width??canvas.clientWidth??0),height=Math.round(box?.height??canvas.clientHeight??0);
@@ -92,8 +92,8 @@
         camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();
         preview.renderer.setSize(width,height,false);preview.width=width;preview.height=height;
       }
-      const paint=preview.car.bodyMaterial.color;
-      if(paint && typeof paint.setHex==='function')paint.setHex(colour);else preview.car.bodyMaterial.color=colour;
+      const paint=preview.car.bodyMaterial;
+      if(paint?.color?.setHex)paint.color.setHex(colour);else if(paint)paint.color=colour;
       preview.renderer.render(preview.scene,camera);
     }
     function openPreview(){
@@ -108,9 +108,9 @@
         for(const [radius,height,y,color] of [[2.8,.18,-.22,0x101a36],[2.72,.07,-.095,0x3ae3f5],[2.58,.05,-.035,0x263b59]]){
           const disc=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,height,48),new THREE.MeshLambertMaterial({color}));disc.position.y=y;scene.add(disc);
         }
-        const car=window.TrackDrive.createCarModel(colour,body);car.group.position.y=.65;car.group.rotation.y=-.25;scene.add(car.group);
+        const appearance=TrackDrive.carBody(body),car=window.TrackDrive.createCarModel(colour,appearance);car.group.position.y=.65;car.group.rotation.y=-.25;scene.add(car.group);
         const camera=new THREE.OrthographicCamera(-4,4,2.75,-2.75,.1,100);camera.position.set(6.5,4.8,8);camera.lookAt(new THREE.Vector3(0,.42,0));
-        preview={renderer,scene,camera,car,body};$('garagePreviewMessage').textContent='Current in-game car';
+        preview={renderer,scene,camera,car,body:appearance};$('garagePreviewMessage').textContent='Current in-game car';
         if(typeof ResizeObserver!=='undefined'){previewObserver=new ResizeObserver(()=>drawPreview());previewObserver.observe($('garageCarPreview'));}
         drawPreview();
       }catch(error){
@@ -120,7 +120,7 @@
     }
     function render(){
       const b=catalog.resolveBuild(draft);$('garagePreset').value=b.preset?.id??'custom';
-      $('garageBody').value=body;$('garageBodyCard').textContent=window.TrackDrive.CAR_BODIES[body];$('garageBodyTitle').textContent=window.TrackDrive.CAR_BODIES[body];
+      $('garageBody').value=TrackDrive.carBody(body);$('garageBodyCard').textContent=TrackDrive.bodyLabel(body);$('garageBodyTitle').textContent=TrackDrive.bodyLabel(body);
       $('garagePreviewLabel').textContent=b.label+' setup';$('garageTopSpeed').textContent=Math.round(b.engine.maxSpeed*3.6)+' km/h';
       $('garageAcceleration').textContent=Math.round(b.engine.acceleration*10)+'%';$('garageDriveMetric').textContent=b.drivetrain.shortLabel;
       $('garageSteeringMetric').textContent=b.steering.label;
@@ -143,7 +143,7 @@
     function apply(){
       if(!validSelection(draft) || !colorValid(colour)){status('Choose a valid vehicle setup.');return false;}
       writing=true;let ok=false;const previousColour=host.colour(),previousBody=host.body();
-      try{if(!host.setColour(colour)){status('Stop driving before changing the vehicle.');return false;}ok=host.setBody(body)!==false && host.setBuild(draft)!==false;if(!ok){host.setColour(previousColour);host.setBody(previousBody);}}
+      try{if(!host.setColour(colour)){status('Stop driving before changing the vehicle.');return false;}ok=host.setBody(body,true)!==false && host.setBuild(draft)!==false;if(!ok){host.setColour(previousColour);host.setBody(previousBody,true);}}
       finally{writing=false;}
       if(!ok){status('The setup could not be applied.');return false;}
       const saved=persist();render();status(saved?'Setup applied and kept in this browser.':'Setup applied for this session; browser storage is unavailable.');return true;
@@ -154,7 +154,7 @@
       draft={...draft,[key]:choices[next].id};render();status('Changes are a preview until you apply the setup.');
     });
     for(const [name,value] of Object.entries(COLOURS))$('garageColour'+name).addEventListener('click',()=>{colour=value;render();status('Changes are a preview until you apply the setup.');});
-    $('garageBody').addEventListener('change',()=>{body=validBody($('garageBody').value);render();status('Changes are a preview until you apply the setup.');});
+    $('garageBody').addEventListener('change',()=>{body=TrackDrive.carBody($('garageBody').value);render();status('Changes are a preview until you apply the setup.');});
     $('garagePreset').addEventListener('change',()=>{try{draft={...catalog.resolveBuild($('garagePreset').value).selection};render();status('Preset selected. Apply it to use it for driving.');}catch(error){render();}});
     $('garageReset').addEventListener('click',()=>{draft={...catalog.resolveBuild('balanced').selection};colour=COLOURS.Orange;body='basic';render();status('Balanced orange car restored in the preview. Apply it to use it.');});
     $('garageApply').addEventListener('click',apply);
@@ -181,8 +181,8 @@
       records=next;fillSaved();status('Saved setup deleted. The current car is unchanged.');
     });
     window.addEventListener('resize',drawPreview);window.addEventListener('pagehide',()=>{closePreview();closeHome();});
-    fillPresets();read();fillSaved();render();
-    return {open,close:closePreview,showHome,closeHome,update,externalChange,apply,get selection(){return {...draft};},get colour(){return colour;},get setups(){return records.map(item=>({...item,selection:{...item.selection}}));}};
+    fillPresets();fillBodies();read();fillSaved();render();
+    return {open,close:closePreview,showHome,closeHome,update,externalChange,apply,refreshBodies(){fillBodies();render();},get selection(){return {...draft};},get colour(){return colour;},get setups(){return records.map(item=>({...item,selection:{...item.selection}}));}};
   }
   window.TrackGarage={create,KEY,COLOURS};
 })();
