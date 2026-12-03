@@ -38,6 +38,26 @@
   const bodyOptions=()=>[...Object.entries(CAR_BODIES),...TrackCarBodies.list().map(entry=>[entry.id,entry.label])];
   const carBody=value=>Object.hasOwn(CAR_BODIES,value)||TrackCarBodies.get(value)?value:'basic';
   const bodyLabel=value=>TrackCarBodies.get(value)?.label??CAR_BODIES[carBody(value)];
+  const alternatePaints=[0x3543a5,0x8d4f28,0xe1d52d,0x8bafcf,0x333741,0x8ed232];
+  const paintClashDistance=60;
+  function paintDistance(a,b){
+    return Math.max(Math.abs((a>>16)-(b>>16)),Math.abs(((a>>8)&255)-((b>>8)&255)),Math.abs((a&255)-(b&255)));
+  }
+  function assignRivalPaints(opponents,playerColour){
+    if(playerColour===null)return;
+    const clashes=colour=>paintDistance(colour,playerColour)<=paintClashDistance;
+    // Reserve every signature colour that can stay, then separate substitutes from the whole field.
+    const occupied=[playerColour,...opponents.map(o=>o.colour).filter(colour=>!clashes(colour))];
+    for(const opponent of opponents){
+      if(!clashes(opponent.colour))continue;
+      let bestDistance=-1;
+      for(const colour of alternatePaints){
+        const distance=Math.min(...occupied.map(other=>paintDistance(colour,other)));
+        if(distance>bestDistance){opponent.colour=colour;bestDistance=distance;}
+      }
+      occupied.push(opponent.colour);
+    }
+  }
   function disposeVisual(object){
     if(!object)return;
     const geometries=new Set(),materials=new Set();
@@ -211,7 +231,8 @@
       }
       return model;
     }
-    function makeRivalModels(opponents){
+    function makeRivalModels(opponents,playerColour=null){
+      assignRivalPaints(opponents,playerColour);
       const bodies=bodyOptions().map(([id])=>id);
       const available=[];
       return opponents.map(opponent=>{
@@ -997,7 +1018,7 @@
         opponent.driver.setPersonality(previous.driver.style);
         opponent.driver.setTrafficPreference(previous.driver.trafficPreference);
         opponent.personality={...previous.personality};
-        opponent.car=previous.car;opponent.wheels=previous.wheels;
+        opponent.car=previous.car;opponent.wheels=previous.wheels;opponent.colour=previous.colour;
         opponent.car.scale.set(scale,scale,scale);
       });
       rival=next;
@@ -1123,7 +1144,7 @@
         const nextRival=versus?prepareRival(next.world,track.runtime,nextRace.course,carScale,slot,laps,difficulty,opponentCount,aiSetup):null;
         if(versus)nextRace.reset('Ready at the starting grid.');
         const nextCar=makeCar(),nextProbes=makeProbes();
-        const rivalModels=nextRival?makeRivalModels(nextRival.opponents):[];
+        const rivalModels=nextRival?makeRivalModels(nextRival.opponents,nextCar.group.appearance.colour):[];
         sim=next;race=nextRace;spawnPosition=spawn;car=nextCar.group;wheelViews=nextCar.wheels;probes=nextProbes;car.scale.set(carScale,carScale,carScale);
         rival=nextRival;syncGrid();syncDiagnostics();
         if(rival)rival.opponents.forEach((opponent,index)=>{opponent.car=rivalModels[index].group;opponent.wheels=rivalModels[index].wheels;
@@ -1169,7 +1190,8 @@
         const playerRace=joinPlayer?createPlayerTrial(course):null,spawn=joinPlayer?TrackRace.spawn(track.runtime,course,carScale,slot):null;
         const playerSim=joinPlayer?simulation(world,track.runtime,spawn,carScale,playerRace):null;
         host.setDirection?.(nextDirection);
-        models=makeRivalModels(next.opponents);playerModel=joinPlayer?makeCar():null;nextProbes=makeProbes();
+        playerModel=joinPlayer?makeCar():null;
+        models=makeRivalModels(next.opponents,playerModel?.group.appearance.colour??null);nextProbes=makeProbes();
         next.opponents.forEach((opponent,index)=>{opponent.car=models[index].group;opponent.wheels=models[index].wheels;opponent.car.name=opponent.name;opponent.car.scale.set(carScale,carScale,carScale);host.scene.add(opponent.car);});
         workshopPrevious={camera:setup(),preset:$('drivePreset').value,diagnostics:$('aiDiagnostics').open,watch:$('aiDiagnosticWatch').checked,guide:$('aiDiagnosticGuide').checked,cornerGuide:$('aiDiagnosticCornerGuide').checked,brakingGuide:$('aiDiagnosticBrakingGuide').checked};
         rival=next;workshop=true;workshopPlayer=!!joinPlayer;workshopFollowPlayer=!!joinPlayer;workshopDirection=raceDirection;raceDirection=nextDirection;syncDirection();sim=playerSim??next.opponents[0].sim;race=playerRace??next.opponents[0].trial;

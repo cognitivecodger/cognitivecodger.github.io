@@ -1,4 +1,4 @@
-/* BlockForm Car Studio v1.4 body geometry and static asset catalogue. */
+/* BlockForm version 1 body geometry and static asset catalogue. */
 (function(){
   'use strict';
   const FACE_VERTS=[[3,2,6,7],[1,0,4,5],[0,3,7,4],[2,1,5,6],[4,7,6,5],[0,1,2,3]];
@@ -14,6 +14,7 @@
   const add=(a,b)=>a.map((v,i)=>v+b[i]);
   const sub=(a,b)=>a.map((v,i)=>v-b[i]);
   const mul=(a,s)=>a.map(v=>v*s);
+  const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
   const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const centre=points=>mul(points.reduce(add,[0,0,0]),1/points.length);
@@ -41,7 +42,7 @@
     // Fit the stock body envelope with one scale and keep the TUR chassis origin.
     const spans=sub(max,min),scale=Math.min(1.72/spans[0],1.10/spans[1],3.5/spans[2]);
     if(!spans.every(span=>Number.isFinite(span)&&span>0)||!Number.isFinite(scale)||scale<=0)throw Error('Invalid vehicle bounds');
-    const {frontZ,rearZ,radius}=project.wheels??{};
+    const {frontZ,rearZ,frontX,rearX,radius}=project.wheels??{};
     const hasGuides=Number.isFinite(frontZ)&&Number.isFinite(rearZ)&&frontZ>rearZ&&
       rearZ>=min[2]&&frontZ<=max[2]&&Number.isFinite(radius)&&radius>0&&2*radius<=spans[2];
     const tyreRadius=hasGuides?radius*scale:0;
@@ -50,11 +51,16 @@
     const pivot=[(min[0]+max[0])/2,hasGuides?0:min[1],(min[2]+max[2])/2];
     const yOffset=hasGuides?tyreRadius-.65:-.19;
     const transform=p=>add(mul(sub(p,pivot),scale),[0,yOffset,0]);
-    // The studio's two arch guide planes are at X=±2.025.
+    const axleWheels=(x,z)=>{
+      const distance=Number.isFinite(x)&&x>=0?x:2.025;
+      return [transform([-distance,0,z]),transform([distance,0,z])];
+    };
+    // Keep the existing visual tyre fit around each guide plane. The tyre
+    // extends half its width to either side of this centre.
     const wheelLayout=hasGuides?{
       radius:tyreRadius,
-      front:[transform([-2.025,0,frontZ]),transform([2.025,0,frontZ])],
-      rear:[transform([-2.025,0,rearZ]),transform([2.025,0,rearZ])]
+      front:axleWheels(frontX,frontZ),
+      rear:axleWheels(rearX,rearZ)
     }:null;
     const colours=Object.fromEntries(Object.entries(palette).map(([name,fallback])=>[name,validColour(project.colors?.[name])?colour(project.colors[name]):fallback]));
     const batches=new Map();
@@ -91,9 +97,13 @@
     const headlightsOnTop=details.headMount==='top',brakesOnTop=details.brakeMount==='top';
     const headSize=bounded(details.headSize,.52,.04,1),brakeHeight=bounded(details.brakeSize,.35,.04,1.5);
     const roundBrake=details.brakeShape==='round',brakeWidth=roundBrake?brakeHeight:bounded(details.brakeWidth,.38,.04,1.5);
-    function lamp(host,index,name,material,isRound,width,height){
+    function lamp(host,index,name,material,isRound,width,height,position){
       if(!host)return;
-      const {corners,middle,n}=face(host,index);
+      const {corners,n}=face(host,index),[a,b,c,d]=corners;
+      const t=Number.isFinite(position)?Math.max(0,Math.min(1,position)):.5;
+      // The ordered top face runs rear to front. On the upright faces the
+      // lower two vertices interpolate to the upper two.
+      const middle=index===4?centre([lerp(a,b,t),lerp(d,c,t)]):centre([lerp(a,d,t),lerp(b,c,t)]);
       anchors[name]=transform(add(middle,mul(n,.03)));
       if(details.show===false)return;
       const origin=add(middle,mul(n,.026)),side=unit(sub(corners[1],corners[0])),up=unit(cross(n,side));
@@ -109,8 +119,8 @@
       for(let i=0;i<16;i++)triangle(origin,edge(i),edge(i+1),material,null,lens);
     }
     for(const [col,side] of [[0,'L'],[2,'R']]){
-      lamp(blocks.get('front_1_'+col),headlightsOnTop?4:0,'Headlight_'+side,'Headlight',details.headShape!=='square',headSize,headSize);
-      lamp(blocks.get('rear_0_'+col),brakesOnTop?4:1,'BrakeLight_'+side,'BrakeLight',roundBrake,brakeWidth,brakeHeight);
+      lamp(blocks.get('front_1_'+col),headlightsOnTop?4:0,'Headlight_'+side,'Headlight',details.headShape!=='square',headSize,headSize,details.headPosition);
+      lamp(blocks.get('rear_0_'+col),brakesOnTop?4:1,'BrakeLight_'+side,'BrakeLight',roundBrake,brakeWidth,brakeHeight,details.brakePosition);
     }
     const grille=blocks.get('front_1_1');
     if(grille&&details.show!==false){
