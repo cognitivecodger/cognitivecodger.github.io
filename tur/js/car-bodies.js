@@ -8,6 +8,9 @@
   function paintOverrides(value){
     return Object.fromEntries(EXTRA_PAINT.filter(key=>isPaintColour(value?.[key])).map(key=>[key,value[key]]));
   }
+  function paintDefaults(compiled){
+    return Object.fromEntries(EXTRA_PAINT.map(key=>[key,compiled?.parts.find(part=>part.material===key)?.tint??palette[key]]));
+  }
   function applyPaint(channels,primary,paint){
     for(const [key,{material,tint,optional}] of Object.entries(channels)){
       const override=key==='Body'?primary:paint?.[key];
@@ -293,5 +296,5 @@
     })();
     return loading;
   }
-  window.TrackCarBodies={load,compile,instantiate,isBodyId,isPaintColour,paintOverrides,applyPaint,get:id=>catalogue.get(id),list:()=>Array.from(catalogue.values()),isShared:geometry=>sharedGeometry.has(geometry)};
+  window.TrackCarBodies={load,compile,instantiate,isBodyId,isPaintColour,paintOverrides,paintDefaults,applyPaint,get:id=>catalogue.get(id),list:()=>Array.from(catalogue.values()),isShared:geometry=>sharedGeometry.has(geometry)};
 })();

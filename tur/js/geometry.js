@@ -495,6 +495,12 @@
   const EDGE_WIDTH=window.TS2.EDGE_WIDTH;
   const KERB_HEIGHT=.12;
   const KERB_BEVEL_RUN=1.5;
+  function groundKerbBevelWidth(a,b,depth,groundY){
+    const width=(depth*.5-.018)*KERB_BEVEL_RUN;
+    // Very thick slabs keep their retaining edge instead of a wide verge.
+    if(!(width>0 && width<=EDGE_WIDTH))return 0;
+    return [a,b].every(p=>[-1,1].every(side=>Math.abs(edgeAt(p,side).y-groundY)<1e-6))?width:0;
+  }
   function kerbCross(p,side,depth,groundY,grade,bevel) {
     const t=depth*.5,w=EDGE_WIDTH;
     const toe=offsetEdge(p,side,w,t-.018);
@@ -1035,9 +1041,6 @@
     kerbs.collisionSigns=[];walls.collisionSigns=[];kerbs.collisionOneSided=[];walls.collisionOneSided=[];
     const markCollisionSide=(buffer,side)=>{while(buffer.collisionSigns.length<buffer.triangles)buffer.collisionSigns.push(side);};
     const depth=runtime.settings.tarmacDepth;
-    const bevelWidth=(depth*.5-.018)*KERB_BEVEL_RUN;
-    // Very thick slabs keep their retaining edge instead of a wide verge.
-    const canBevel=bevelWidth>0 && bevelWidth<=EDGE_WIDTH;
     const footprints=buildRoadFootprints(runtime,options),crossings=levelCrossings(runtime),pieceIndices=new Map(runtime.pieces.map((piece,index)=>[piece,index]));
     const covered=new Set((window.TrackTerrain?.coverPlans(runtime)??[]).map(item=>runtime.pieces[item.index]));
     const belowCover=clip=>(a,b,c,colour,oneSided,emit)=>{
@@ -1063,7 +1066,7 @@
         const length=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
         const style=modeFor(piece,a,b,options);
         const edgeStyle=styleFor(piece,b);
-        const gradeKerb=canBevel && style==='kerb' && [a,b].every(p=>[-1,1].every(side=>Math.abs(edgeAt(p,side).y-options.groundY)<1e-6));
+        const gradeKerb=style==='kerb' && groundKerbBevelWidth(a,b,depth,options.groundY)>0;
         if(length>.00001)segments.push({piece,a,b,style,length,travel,gradeKerb,edgeMode:edgeStyle?.mode??'auto',stone:edgeStyle?.crown==='stone',groundFence:edgeStyle?.groundLevel===true});
         travel+=length;
       }
@@ -1672,5 +1675,5 @@
     }
     return buffer;
   }
-  window.TrackGeometry = {material,generateRoad,generateSideFeatures,generateRaceMarkers,generateBoostPads,generateCrossingArrows,debugGroup,surfacePoint,selectionGroup,gapMarkerGroup};
+  window.TrackGeometry = {material,generateRoad,generateSideFeatures,groundKerbBevelWidth,generateRaceMarkers,generateBoostPads,generateCrossingArrows,debugGroup,surfacePoint,selectionGroup,gapMarkerGroup};
 })();

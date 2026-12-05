@@ -304,10 +304,10 @@
   function enabled(runtime,options={}){return (options.environment??runtime.settings.environment)==='city' || !!runtime.settings.scenery || runtime.settings.treeDensity>0 || runtime.settings.pondQuantity>0 || runtime.settings.rockDensity>0 || runtime.settings.bushDensity>0 || runtime.settings.tyreInside>0 || runtime.settings.tyreOutside>0 || runtime.pieces.some(p=>(p.source?.TBL??0)>0 || (p.source?.TBR??0)>0 || ['SCL','SCR'].some(key=>p.source?.[key] && p.source[key]!=='none'));}
   function planTyreStacks(runtime,terrain,structures,options={}){
     if(!(runtime.settings.tyreInside>0 || runtime.settings.tyreOutside>0 || runtime.pieces.some(p=>(p.source?.TBL??0)>0 || (p.source?.TBR??0)>0)))return [];
-    const ground=runtime.settings.groundY??0,roadSegments=[],stacks=[];
-    function outerEdge(p,side){
+    const ground=runtime.settings.groundY??0,depth=runtime.settings.tarmacDepth,edgeWidth=window.TS2.EDGE_WIDTH,roadSegments=[],stacks=[];
+    function outerEdge(p,side,width=edgeWidth){
       const edge=window.TS2.roadPoint(p,side),normal=p[side>0?'edgeLateralPositive':'edgeLateralNegative']??basis(p.yaw),nx=normal.x??normal.lx,nz=normal.z??normal.lz;
-      return {x:edge.x+side*nx*.85,z:edge.z+side*nz*.85};
+      return {x:edge.x+side*nx*width,z:edge.z+side*nz*width};
     }
     for(let index=0;index<runtime.pieces.length;index++){
       const piece=runtime.pieces[index];
@@ -330,11 +330,16 @@
       const source=piece.source??{},style=window.TS2.edgeStyle((source.ES && source.ES.toLowerCase()!=='default'?source.ES:piece.end.edge)??'auto');
       const mode=style?.mode??'auto';if(mode!=='kerb' && !(mode==='auto' && options.sideMode!=='walls'))continue;
       const inside=piece.angle>0?1:-1,angle=Math.abs(piece.angle??0);
+      // Reserve a continuous row of grass beyond the kerb, including its
+      // slope to the grass where this section has a bevel.
+      let bevelWidth=0;
+      for(let i=1;i<piece.poses.length && bevelWidth===0;i++)
+        bevelWidth=window.TrackGeometry.groundKerbBevelWidth(piece.poses[i-1],piece.poses[i],depth,ground);
       for(const side of [1,-1]){
         const override=source[side>0?'TBL':'TBR'],global=side===inside?runtime.settings.tyreInside:runtime.settings.tyreOutside;
         const density=override??(piece.isCurve && global>0 && angle+1e-7>=90*(1-global)?1:0);
         if(!(density>0))continue;
-        const stackPoint=p=>{const edge=outerEdge(p,side),normal=p[side>0?'edgeLateralPositive':'edgeLateralNegative']??basis(p.yaw),nx=normal.x??normal.lx,nz=normal.z??normal.lz,nlen=Math.hypot(nx,nz)||1;
+        const stackPoint=p=>{const edge=outerEdge(p,side,edgeWidth+bevelWidth),normal=p[side>0?'edgeLateralPositive':'edgeLateralNegative']??basis(p.yaw),nx=normal.x??normal.lx,nz=normal.z??normal.lz,nlen=Math.hypot(nx,nz)||1;
           return {x:edge.x+side*nx/nlen*.46,z:edge.z+side*nz/nlen*.46};};
         const segments=[];let length=0;
         for(let i=1;i<piece.poses.length;i++){const a=piece.poses[i-1],b=piece.poses[i],pa=stackPoint(a),pb=stackPoint(b),distance=Math.hypot(pb.x-pa.x,pb.z-pa.z);

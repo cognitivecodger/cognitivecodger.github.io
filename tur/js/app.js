@@ -707,7 +707,7 @@
   editor=TrackEditor.create({commit:(code,options)=>applyCode(false,code,options??shapeOptions()),select:highlight,message,isDriving:()=>drive?.active,
     sceneryPlacements:()=>sceneryLayer?.userData?.placements??[]});
   drive=TrackDrive.create({scene,canvas,performance:performanceDisplay,getTrack:()=>({runtime,buffers:driveBuffers}),boostEnabled:()=>quickSession?!!quickSession.specials:$('editorBoostMode').value==='specials',raceTrackName:()=>quickSession?.trackName,nightRace:()=>quickSession?.night===true,selected:()=>editor.selectedIndex,message,setDirection:setRaceDirection,buildChanged:build=>garage?.externalChange(build),compactRace:()=>['race','championship'].includes(quickSession?.returnPage),
-    championshipRace:()=>quickSession?.returnPage==='championship',championshipUpgrades:()=>quickSession?.upgrades,buildAllowed:build=>!quickSession?.rules.permittedVehicles||quickSession.rules.permittedVehicles.includes(build.preset?.id),championshipUpgradesAvailable:()=>{const a=championshipState?.active;return !!a && a.results.length>0 && a.results.length<a.pack.tracks.length && !championshipPending && TrackPacks.raceRules(a.pack,a.results.length).upgrades!==false;},championshipOpenUpgrades:openChampionshipUpgrades,championshipResult:recordChampionshipResult,championshipNext:nextChampionshipRace,
+    championshipRace:()=>quickSession?.returnPage==='championship',championshipUpgrades:()=>quickSession?.upgrades,championshipHealth:()=>quickSession?.playerHealth,buildAllowed:build=>!quickSession?.rules.permittedVehicles||quickSession.rules.permittedVehicles.includes(build.preset?.id),championshipShopAvailable,championshipOpenShop:openChampionshipShop,championshipResult:recordChampionshipResult,championshipNext:nextChampionshipRace,
     mode:active=>{performanceDisplay.setActive(active);if(active){editor.cancelPendingDeletion();library?.cancelPendingDeletion();road.visible=true;const piers=world?.children.find(child=>child.name==='Elevated supports');if(piers)piers.visible=true;kerbs.visible=true;walls.visible=true;fences.visible=true;ground.visible=true;if(boostLayer)boostLayer.visible=quickSession?!!quickSession.specials:$('editorBoostMode').value==='specials';if(sceneryLayer)sceneryLayer.visible=true;debug.visible=false;updateGroundPreview();updateGroundMesh();}else {restoreEditorAITest();updateLayersVisibility();}
       if(selection)selection.visible=!active && !$('editorPanel').hidden;updateGapVisibility();drag=null;updateEditorOrientation();
       if(!active && quickSession?.started){const page=quickSession.returnPage??'race';restoreQuickSession();showMenu(page);return 'menu';}}});
@@ -951,13 +951,13 @@
     if(page==='home')garage.showHome();else if(page==='shop')garage.showHome('shopCarPreview');else garage.closeHome();
     if(page==='race' || page==='championship')$(page==='race'?'menuRaceCarValue':'menuChampCarValue').textContent=`${TrackDrive.bodyLabel(drive.body)} · ${drive.build.label}`;
     const championship=championshipState?.active;$('menuContinueChampionship').hidden=!championship || championship.results.length>=championship.pack.tracks.length;
-    if(page==='garage'){clearMenuPreview();garage.open();}
+    if(page==='garage'){clearMenuPreview();garage.open();$('garageRepairStatus').textContent='';refreshRepairPanel('garage');}
     if(page==='race'){refreshPackChoices('menuRacePack');refreshRaceChoices();showTrackPreview($('menuRaceTrack').value,'menuRaceStatus');}
     if(page==='ai'){refreshPackChoices('menuAIPack');refreshRaceChoices('menuAITrack');showTrackPreview($('menuAITrack').value,'menuAIStatus');}
     if(page==='tracks'){refreshSavedChoices();showTrackPreview(libraryChoice(),'menuLibraryStatus');}
     if(page==='packs'){refreshPackManager();previewPackTrackOrAvailable();}
     if(page==='championship')refreshChampionship();
-    if(page==='shop')refreshPartsStore();
+    if(page==='shop'){$('shopRepairStatus').textContent='';refreshPartsStore();}
     const champFocus=!$('menuChampSetup').hidden?($('menuChampStart').disabled?'menuChampPack':'menuChampStart'):(!$('menuChampContinue').hidden?'menuChampContinue':!$('menuChampNew').hidden?'menuChampNew':'menuChampBack');
     $(page==='race'?'menuRival':page==='tools'?'menuGarageButton':page==='ai'?'menuAIBack':page==='tracks'?'menuLibraryPack':page==='packs'?'menuPacksBack':page==='garage'?'garagePreset':page==='shop'?`shopCategory${shopCategory[0].toUpperCase()}${shopCategory.slice(1)}`:page==='championship'?champFocus:page==='options'?'optionsCheckpointSound':'menuQuick').focus?.();
   }
@@ -1084,6 +1084,12 @@
       const li=document.createElement('li');li.textContent=track.name+' - '+descriptions.join(' | ');return li;
     }));
   }
+  function championshipShopAvailable(){
+    const active=championshipState?.active;
+    if(championshipPending || !TrackChampionship.betweenRounds(active))return false;
+    const next=TrackPacks.raceRules(active.pack,active.results.length);
+    return next.upgrades!==false || TrackChampionship.playerHealth(active)<TrackVehicle.MAX_HEALTH;
+  }
   function refreshChampionship(){
     const select=$('menuChampPack'),old=select.value,items=[];
     for(const pack of officialPacks())if(pack.tracks.length)items.push(option('official:'+pack.id,'Official · '+pack.name));
@@ -1104,7 +1110,7 @@
       const lastRank=active.results[index-1]?.finishers.find(finisher=>finisher.player)?.rank;
       $('menuChampCredits').textContent=`${active.credits??0} credits${lastRank?` · Last race earned ${TrackChampionship.reward(lastRank)} credits`:''} · Engine stage ${active.upgrades?.engine??0}/2 · Tyres stage ${active.upgrades?.tyres??0}/2`;
       const rules=TrackPacks.raceRules(active.pack,index);
-      $('menuChampOpenShop').disabled=!!championshipPending||rules.upgrades===false;
+      $('menuChampOpenShop').disabled=!championshipShopAvailable();
       $('menuChampRoundGarage').hidden=complete||!rules.permittedVehicles;
       const nextRace=active.races[Math.min(index,active.races.length-1)];
       $('menuChampProgressText').textContent=complete?`Championship complete - ${index} races.`:`Race ${index+1} of ${active.pack.tracks.length} - ${active.pack.tracks[index].name} - ${active.settings.opponents} AI - ${active.settings.difficulty} - ${active.settings.laps} laps (sprints once) - ${nextRace.direction} - ${nextRace.lighting} - ${nextRace.environment}.`;
@@ -1126,7 +1132,7 @@
     $('quickChampionshipReward').hidden=!!championshipPending || !rank;
     $('quickChampionshipRewardText').textContent=rank?`${TrackChampionship.reward(rank)} championship credits earned`:'';
     $('quickChampionshipBalance').textContent=active?`${active.credits??0} credits available for this championship`:'';
-    $('quickChampionshipStatus').textContent=championshipPending?'Result not saved: '+championshipPending.error+' · Retry before closing the page.':active && active.results.length<active.pack.tracks.length?`Results saved · ${active.credits??0} championship credits. Choose Championship upgrades to spend them.`:'Results and personal bests saved in this browser.';
+    $('quickChampionshipStatus').textContent=championshipPending?'Result not saved: '+championshipPending.error+' · Retry before closing the page.':TrackChampionship.betweenRounds(active)?`Results saved · ${active.credits??0} championship credits available.`:'Results and personal bests saved in this browser.';
     $('quickResultsNext').textContent=championshipPending?'Retry saving':active && active.results.length>=active.pack.tracks.length?'Championship standings · A / Enter':'Next race · A / Enter';
   }
   function saveChampionshipPending(){
@@ -1137,8 +1143,8 @@
     championshipState=next;championshipPending=null;updateChampionshipResults();return true;
   }
   function recordChampionshipResult(result){if(!quickSession || quickSession.championshipRecorded)return;quickSession.championshipRecorded=true;championshipPending={result,error:''};saveChampionshipPending();}
-  function openChampionshipUpgrades(){
-    if(!quickSession || quickSession.returnPage!=='championship' || !saveChampionshipPending())return;
+  function openChampionshipShop(){
+    if(!quickSession || quickSession.returnPage!=='championship' || !saveChampionshipPending() || !championshipShopAvailable())return;
     drive.stop();
     shopCategory='engine';shopStage=Math.min(TrackChampionship.UPGRADE_COSTS.length,(championshipState?.active?.upgrades?.engine??0)+1);$('menuChampUpgradeStatus').textContent='';showMenu('shop');
   }
@@ -1167,7 +1173,7 @@
       const pick=Math.floor(seed/4294967296*(i+1));
       [gridOrder[i],gridOrder[pick]]=[gridOrder[pick],gridOrder[i]];
     }
-    return {...raceAISetup(rules,active.aiBuild),fixedEquipment:true,roster:active.roster,gridOrder,upgrades:rules.matchPlayerUpgrades&&rules.upgrades!==false?active.upgrades:null};
+    return {...raceAISetup(rules,active.aiBuild),fixedEquipment:true,roster:active.roster,gridOrder,rivalLiveries:active.rivalLiveries,rivalHealth:TrackChampionship.rivalHealth(active),upgrades:rules.matchPlayerUpgrades&&rules.upgrades!==false?active.upgrades:null};
   }
   function quickDrive(timed,versus=false,workshop=false,championship=false){
     const trackId=workshop?'menuAITrack':'menuRaceTrack',statusId=championship?'menuChampStatus':workshop?'menuAIStatus':'menuRaceStatus';
@@ -1185,7 +1191,7 @@
       clearMenuPreview();
       quickSession={world,runtime,road,kerbs,walls,fences,ground,sceneryLayer,debug,raceMarkers,checkpointMarkers,crossingArrows,boostLayer,selection,gapMarkers,driveBuffers,
         draft:$('code').value,stats:$('geomStats').textContent,editorState:editor.snapshotState(),
-        libraryDocument:{code:runtime.code,draft:$('code').value,options:TrackLibrary.options(runtime.settings),selection:editor.selectedIndex},trackName:doc.name??'Unnamed track',returnPage:championship?'championship':workshop?'ai':'race',night:chosenNight,environment:chosenEnvironment,rules,upgrades:championship&&rules.upgrades!==false?active.upgrades:null,specials:specials&&rules.boostPads!==false,boostDirection:(championship?plan.direction:$(workshop?'menuAIDirection':'menuRaceDirection').value)==='reverse'?-1:1,previousDirection:drive.direction,staged:false,started:false};
+        libraryDocument:{code:runtime.code,draft:$('code').value,options:TrackLibrary.options(runtime.settings),selection:editor.selectedIndex},trackName:doc.name??'Unnamed track',returnPage:championship?'championship':workshop?'ai':'race',night:chosenNight,environment:chosenEnvironment,rules,upgrades:championship&&rules.upgrades!==false?active.upgrades:null,playerHealth:championship?TrackChampionship.playerHealth(active):undefined,specials:specials&&rules.boostPads!==false,boostDirection:(championship?plan.direction:$(workshop?'menuAIDirection':'menuRaceDirection').value)==='reverse'?-1:1,previousDirection:drive.direction,staged:false,started:false};
       // Incomplete/unmarked race setups receive temporary in-memory gates.
       // The selected code and editor document remain byte-for-byte unchanged.
       let temporaryMarkers=null;
@@ -1204,6 +1210,10 @@
       if(!started){
         const detail=$('message').textContent;
         throw Error(detail+(versus?' For a larger field, try fewer opponents or a wider, longer start area.':''));
+      }
+      if(championship){
+        try{championshipState=championshipStore.saveRivalLiveries(championshipState,drive.opponents);}
+        catch(error){drive.stop();throw error;}
       }
       quickSession.started=true;hideMenu();$('exitDrive').textContent=championship?'Back to championship · Y / Esc':'Back to menu \u00b7 Y / Esc';
       if(temporaryMarkers)message('Temporary race markers are in use for this run. The saved track is unchanged.');
@@ -1227,6 +1237,38 @@
   });
   $('menuChampContinue').addEventListener('click',()=>{if(!saveChampionshipPending()){refreshChampionship();return;}if(championshipState.active.results.length>=championshipState.active.pack.tracks.length)refreshChampionship();else quickDrive(true,true,false,true);});
   for(const id of ['menuChampSetupGarage','menuChampRoundGarage'])$(id).addEventListener('click',()=>{garageReturnPage='championship';showMenu('garage');});
+  function refreshRepairPanel(prefix,selection){
+    const active=championshipState?.active,panel=$(prefix+'Repairs');
+    panel.hidden=!active || active.results.length>=active.pack.tracks.length;
+    if(panel.hidden)return;
+    const max=TrackChampionship.repairQuote(active),full=max.health===TrackVehicle.MAX_HEALTH;
+    const canRepair=TrackChampionship.betweenRounds(active) && !championshipPending;
+    const points=Math.max(1,Math.min(selection??max.maxPoints,max.maxPoints)),quote=TrackChampionship.repairQuote(active,points);
+    const amount=$(prefix+'RepairAmount'),button=$(prefix+'RepairBuy');
+    const health=max.health>0?Math.max(.1,Math.floor(max.health*10)/10):0;
+    $(prefix+'ChampHealth').textContent=`${health}%`;
+    $(prefix+'ChampHealthMeter').value=max.health;
+    $(prefix+'RepairRate').textContent=`${TrackChampionship.REPAIR_COST} credits per 1%${prefix==='garage'?` · ${active.credits} credits available`:''}`;
+    $(prefix+'RepairChoice').hidden=!canRepair || max.maxPoints<2;
+    amount.disabled=!canRepair || max.maxPoints<2;
+    amount.max=Math.max(1,max.maxPoints);amount.value=String(points);
+    button.disabled=!canRepair || max.maxPoints===0;
+    button.textContent=full?'Fully repaired':!canRepair?'Repairs available between rounds':max.maxPoints===0?`Need ${quote.cost} credits`:
+      `${quote.newHealth===TrackVehicle.MAX_HEALTH?'Repair to 100%':`Repair ${points}%`} · ${quote.cost} credits`;
+  }
+  for(const prefix of ['garage','shop']){
+    const amount=$(prefix+'RepairAmount'),button=$(prefix+'RepairBuy'),status=$(prefix+'RepairStatus');
+    amount.addEventListener('input',()=>{status.textContent='';refreshRepairPanel(prefix,Number(amount.value));});
+    button.addEventListener('click',()=>{
+      if(button.disabled || championshipPending)return;
+      try{
+        championshipState=championshipStore.repair(championshipState,Number(amount.value));
+        if(prefix==='shop')refreshPartsStore();else refreshRepairPanel(prefix);
+        status.textContent='Repair saved.';
+        if(button.disabled)$(prefix==='shop'?'shopNextRace':'garageApply').focus?.();
+      }catch(error){status.textContent=error.message;}
+    });
+  }
   function refreshPartsStore(){
     const active=championshipState?.active,build=drive.build,levels=active?.upgrades??{engine:0,tyres:0};
     const names={engine:'Engine',tyres:'Tyres',suspension:'Suspension',steering:'Steering',armour:'Armour'},available=shopCategory==='engine'||shopCategory==='tyres';
@@ -1278,16 +1320,18 @@
     $('shopComparison').textContent=available?`${effect}: +${current*4}% → +${selected*4}% (relative to your chosen ${shopCategory==='engine'?'engine':'tyres'}).`:'No upgrades are available in this category yet.';
     $('shopDescription').textContent=available?(selected===current?'This stage is currently equipped.':selected<current?'You already own a higher stage.':selected>current+1?'Purchase the previous stage first.':shopCategory==='engine'?'Improves acceleration without changing the car’s top speed.':'Improves traction, cornering and braking grip on the chosen tyres.'):'Please check back when this feature is added.';
     const price=available && selected===current+1?TrackChampionship.UPGRADE_COSTS[current]:undefined;
-    $('shopBuy').disabled=price===undefined || credits<price || !!championshipPending || !active || active.results.length===0 || active.results.length>=active.pack.tracks.length || TrackPacks.raceRules(active.pack,active.results.length).upgrades===false;
-    $('shopBuy').textContent=!available?'Coming later':price===undefined?(selected===current?'Equipped':'Select the next stage'):credits<price?`Need ${price} credits`:`Buy for ${price} credits`;
+    const betweenRounds=TrackChampionship.betweenRounds(active),factory=betweenRounds && TrackPacks.raceRules(active.pack,active.results.length).upgrades===false;
+    $('shopBuy').disabled=price===undefined || credits<price || !!championshipPending || !betweenRounds || factory;
+    $('shopBuy').textContent=factory?'Next race uses factory equipment':!available?'Coming later':price===undefined?(selected===current?'Equipped':'Select the next stage'):credits<price?`Need ${price} credits`:`Buy for ${price} credits`;
     $('shopNextRace').disabled=!!championshipPending || !active || active.results.length>=active.pack.tracks.length;
+    refreshRepairPanel('shop');
   }
   // The store has three logical columns. Directional navigation selects
   // stages for comparison but never activates the purchase button itself.
   function navigatePartsStore(direction){
     if($('menuChampShop').hidden)return false;
     const categories=['shopCategoryEngine','shopCategoryTyres','shopCategorySuspension','shopCategorySteering','shopCategoryArmour'];
-    const stages=Array.from({length:TrackChampionship.UPGRADE_COSTS.length+1},(_,i)=>'shopStage'+i),actions=['shopBuy','menuChampGarage'].filter(id=>!$(id).disabled),footer=['shopBack','shopNextRace'].filter(id=>!$(id).disabled);
+    const stages=Array.from({length:TrackChampionship.UPGRADE_COSTS.length+1},(_,i)=>'shopStage'+i),actions=['shopBuy','menuChampGarage','shopRepairAmount','shopRepairBuy'].filter(id=>!$(id).disabled),footer=['shopBack','shopNextRace'].filter(id=>!$(id).disabled);
     const id=document.activeElement?.id,catIndex=categories.indexOf(id),stageIndex=stages.indexOf(id),actionIndex=actions.indexOf(id),footerIndex=footer.indexOf(id);
     if(catIndex<0 && stageIndex<0 && actionIndex<0 && footerIndex<0)return false;
     const focus=id=>{const target=$(id);target?.focus?.();target?.scrollIntoView?.({block:'nearest',inline:'nearest'});};
@@ -1306,6 +1350,7 @@
       else if(direction==='up' && stageIndex>0)selectStage(stageIndex-1);
       else if(direction==='down'){if(stageIndex+1<stages.length)selectStage(stageIndex+1);else if(footer.length)focus(footer[footer.length-1]);}
     }else if(actionIndex>=0){
+      if(id==='shopRepairAmount' && (direction==='left' || direction==='right'))return false;
       if(direction==='left'){if(!$('shopStage0').hidden)selectStage(shopStage);else focus(selectedCategory());}
       else if(direction==='up' && actionIndex>0)focus(actions[actionIndex-1]);
       else if(direction==='down'){if(actionIndex+1<actions.length)focus(actions[actionIndex+1]);else if(footer.length)focus(footer[footer.length-1]);}

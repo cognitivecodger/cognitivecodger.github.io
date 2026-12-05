@@ -9,34 +9,34 @@
   <link rel="shortcut icon" href="assets/branding/favicon.ico">
   <link rel="stylesheet" href="css/style.css?v=race2">
   <link rel="stylesheet" href="css/editor-theme.css?v=ground-mesh1">
-  <link rel="stylesheet" href="css/garage.css?v=paint-groups1">
-  <link rel="stylesheet" href="css/race-hud.css?v=results-car1">
+  <link rel="stylesheet" href="css/garage.css?v=championship-repairs1">
+  <link rel="stylesheet" href="css/race-hud.css?v=vehicle-health1">
   <script defer src="assets/vendor/three-r152/three.min.js"></script>
   <script defer src="js/track-code.js?v=boost1"></script>
-  <script defer src="data/track-packs.js?v=tur-championship1"></script>
+  <script defer src="data/track-packs.js?v=tur-championship3"></script>
   <script defer src="js/race.js"></script>
   <script defer src="js/boost.js?v=boost100accel"></script>
-  <script defer src="js/geometry.js?v=grass-rejoin1"></script>
+  <script defer src="js/geometry.js?v=kerb-barriers1"></script>
   <script defer src="js/terrain.js"></script>
-  <script defer src="js/scenery.js?v=grass-rejoin1"></script>
+  <script defer src="js/scenery.js?v=kerb-barriers1"></script>
   <script defer src="js/editor.js?v=set-first1"></script>
-  <script defer src="js/vehicle.js?v=body-collision1"></script>
+  <script defer src="js/vehicle.js?v=championship-repairs1"></script>
   <script defer src="js/controller.js"></script>
   <script defer src="js/touch-controls.js?v=touch3"></script>
-  <script defer src="js/ai.js?v=body-collision1"></script>
+  <script defer src="js/ai.js?v=vehicle-health1"></script>
   <script defer src="js/ai-racing.js?v=unified-ai1"></script>
   <script defer src="js/lap-recording.js?v=3"></script>
   <script defer src="js/audio.js?v=car-setups1"></script>
   <script defer src="js/skids.js?v=overall-scale1"></script>
-  <script defer src="js/car-bodies.js?v=lamp-shapes1"></script>
-  <script defer src="js/driving.js?v=car-catalogue1"></script>
+  <script defer src="js/car-bodies.js?v=championship-paint1"></script>
+  <script defer src="js/driving.js?v=championship-repairs1"></script>
   <script defer src="js/library.js"></script>
   <script defer src="js/packs.js?v=unified-ai1"></script>
   <script defer src="js/builder-packs.js"></script>
-  <script defer src="js/championship.js?v=paint-groups1"></script>
+  <script defer src="js/championship.js?v=championship-repairs1"></script>
   <script defer src="js/menu-controls.js?v=parts-navigation1"></script>
-  <script defer src="js/garage.js?v=car-catalogue1"></script>
-  <script defer src="js/app.js?v=paint-groups1"></script>
+  <script defer src="js/garage.js?v=paint-swatches1"></script>
+  <script defer src="js/app.js?v=championship-repairs1"></script>
   <script defer src="js/editor-ui.js"></script>
 </head>
 <body class="menu-mode">
@@ -94,7 +94,30 @@
             <div class="garage-colours"><label class="garage-label" for="garagePaintChannel">Paint colour</label>
               <select id="garagePaintChannel"><option value="Body">Primary (Body)</option><option value="Secondary">Secondary</option><option value="Accent1">Accent 1</option><option value="Accent2">Accent 2</option></select>
               <div class="garage-paint-samples" role="group" aria-label="Paint swatches">
-              <button id="garageColourOrange" class="garage-swatch orange" type="button" aria-label="Orange" title="Orange"></button><button id="garageColourBlue" class="garage-swatch blue" type="button" aria-label="Blue" title="Blue"></button><button id="garageColourRed" class="garage-swatch red" type="button" aria-label="Red" title="Red"></button><button id="garageColourGreen" class="garage-swatch green" type="button" aria-label="Green" title="Green"></button><button id="garageColourPurple" class="garage-swatch purple" type="button" aria-label="Purple" title="Purple"></button><button id="garageColourWhite" class="garage-swatch white" type="button" aria-label="White" title="White"></button>
+              <button id="garageColourBlack" class="garage-swatch" type="button" aria-label="Black" title="Black"></button>
+              <button id="garageColourCharcoal" class="garage-swatch" type="button" aria-label="Charcoal" title="Charcoal"></button>
+              <button id="garageColourSilver" class="garage-swatch" type="button" aria-label="Silver" title="Silver"></button>
+              <button id="garageColourWhite" class="garage-swatch" type="button" aria-label="White" title="White"></button>
+              <button id="garageColourCream" class="garage-swatch" type="button" aria-label="Cream" title="Cream"></button>
+              <button id="garageColourSand" class="garage-swatch" type="button" aria-label="Sand" title="Sand"></button>
+              <button id="garageColourMaroon" class="garage-swatch" type="button" aria-label="Maroon" title="Maroon"></button>
+              <button id="garageColourRed" class="garage-swatch" type="button" aria-label="Red" title="Red"></button>
+              <button id="garageColourOrange" class="garage-swatch" type="button" aria-label="Orange" title="Orange"></button>
+              <button id="garageColourBronze" class="garage-swatch" type="button" aria-label="Bronze" title="Bronze"></button>
+              <button id="garageColourGold" class="garage-swatch" type="button" aria-label="Gold" title="Gold"></button>
+              <button id="garageColourYellow" class="garage-swatch" type="button" aria-label="Yellow" title="Yellow"></button>
+              <button id="garageColourOlive" class="garage-swatch" type="button" aria-label="Olive" title="Olive"></button>
+              <button id="garageColourGreen" class="garage-swatch" type="button" aria-label="Green" title="Green"></button>
+              <button id="garageColourLime" class="garage-swatch" type="button" aria-label="Lime" title="Lime"></button>
+              <button id="garageColourMint" class="garage-swatch" type="button" aria-label="Mint" title="Mint"></button>
+              <button id="garageColourTeal" class="garage-swatch" type="button" aria-label="Teal" title="Teal"></button>
+              <button id="garageColourCyan" class="garage-swatch" type="button" aria-label="Cyan" title="Cyan"></button>
+              <button id="garageColourSky" class="garage-swatch" type="button" aria-label="Sky blue" title="Sky blue"></button>
+              <button id="garageColourBlue" class="garage-swatch" type="button" aria-label="Blue" title="Blue"></button>
+              <button id="garageColourNavy" class="garage-swatch" type="button" aria-label="Navy" title="Navy"></button>
+              <button id="garageColourPurple" class="garage-swatch" type="button" aria-label="Purple" title="Purple"></button>
+              <button id="garageColourLavender" class="garage-swatch" type="button" aria-label="Lavender" title="Lavender"></button>
+              <button id="garageColourPink" class="garage-swatch" type="button" aria-label="Pink" title="Pink"></button>
               </div><div class="garage-paint-actions"><label for="garageCustomPaint">Custom colour</label><input id="garageCustomPaint" type="color" value="#ec963f"><button id="garageDefaultPaint" type="button">Use default</button></div>
               <p id="garagePaintHelp" class="garage-copy" hidden></p>
             </div>
@@ -105,6 +128,14 @@
           <section class="garage-centre" aria-label="Current vehicle preview"><div class="garage-stage"><div class="garage-stage-title"><span>YOUR VEHICLE</span><strong id="garageBodyTitle">Vehicle</strong><small id="garagePreviewLabel">Balanced setup</small></div>
             <canvas id="garageCarPreview" class="garage-car-preview" role="img" aria-label="3D preview of the selected car"></canvas>
             <span id="garagePreviewMessage" class="garage-stage-note">Current in-game car</span></div>
+            <section id="garageRepairs" class="champ-repair vehicle-health" aria-label="Championship repairs" hidden>
+              <div><span>CHAMPIONSHIP HEALTH</span><strong id="garageChampHealth">100%</strong></div>
+              <meter id="garageChampHealthMeter" min="0" max="100" value="100" aria-label="Championship vehicle health"></meter>
+              <p id="garageRepairRate"></p>
+              <label id="garageRepairChoice" class="repair-choice" hidden>Repair amount <input id="garageRepairAmount" type="range" min="1" max="100" value="1" aria-describedby="garageRepairBuy"></label>
+              <button id="garageRepairBuy" class="parts-secondary" type="button">Repair</button>
+              <p id="garageRepairStatus" class="repair-status" role="status"></p>
+            </section>
             <div class="garage-performance"><h2>Build overview</h2><div class="garage-metrics"><div><small>TOP SPEED</small><strong id="garageTopSpeed">—</strong></div><div><small>ENGINE PULL</small><strong id="garageAcceleration">—</strong></div><div><small>DRIVE</small><strong id="garageDriveMetric">—</strong></div><div><small>STEERING</small><strong id="garageSteeringMetric">—</strong></div></div>
               <p>Applied → preview. Percentages compare components with the standard setup; they are indicators, not lap-time predictions.</p>
               <div class="garage-comparison"><div><span>Speed limit</span><strong id="garageCompareSpeed">—</strong></div><div><span>Engine pull</span><strong id="garageComparePull">—</strong></div><div><span>Road cornering</span><strong id="garageCompareCorner">—</strong></div><div><span>Loose-surface traction</span><strong id="garageCompareLoose">—</strong></div><div><span>Suspension damping</span><strong id="garageCompareStability">—</strong></div></div>
@@ -172,7 +203,7 @@
         <div class="race-navigation" aria-label="Navigation instructions"><div id="champHelpKeyboard"><span><kbd>&uarr;&darr;</kbd> Navigate</span><span><kbd>&larr;&rarr;</kbd> Change</span><span><kbd>Enter</kbd> Select</span><span><kbd>Esc</kbd> Back</span></div><div id="champHelpController" hidden><span><kbd>D-pad / Left Stick</kbd> Navigate</span><span><kbd>&larr;&rarr;</kbd> Change</span><span><kbd>A</kbd> Select</span><span><kbd>B</kbd> Back</span></div></div>
       </section>
       <section id="menuChampShop" class="parts-store" aria-label="Championship parts store" hidden>
-        <div class="parts-heading"><div><p class="garage-kicker">TUR / CHAMPIONSHIP WORKSHOP</p><h1>PARTS STORE <em>+ COMPARE</em></h1><p>Compare upgrades before you buy. Credits and upgrades are for this championship.</p></div><div class="parts-credit"><img src="assets/ui/shop/credits_stack.png" alt=""><div><small>CHAMPIONSHIP CREDITS</small><strong id="shopCredits">0</strong></div></div></div>
+        <div class="parts-heading"><div><p class="garage-kicker">TUR / CHAMPIONSHIP WORKSHOP</p><h1>PARTS STORE <em>+ REPAIRS</em></h1><p>Compare upgrades and repair your car with championship credits.</p></div><div class="parts-credit"><img src="assets/ui/shop/credits_stack.png" alt=""><div><small>CHAMPIONSHIP CREDITS</small><strong id="shopCredits">0</strong></div></div></div>
         <div class="parts-layout">
           <aside class="parts-panel parts-vehicle"><h2>◆ My vehicle</h2><h3 id="shopCarName"></h3><span id="shopCarSetup" class="parts-badge"></span><canvas id="shopCarPreview" aria-label="Your current car" role="img"></canvas>
             <h4>Current performance</h4><div class="parts-stat"><span><img src="assets/ui/shop/icon_speed.svg" alt="">Top speed</span><strong id="shopTopSpeed"></strong></div><div class="parts-stat"><span><img src="assets/ui/shop/icon_acceleration.svg" alt="">Engine pull</span><strong id="shopPull"></strong></div><div class="parts-stat"><span><img src="assets/ui/shop/icon_grip.svg" alt="">Tyre grip</span><strong id="shopGrip"></strong></div>
@@ -183,7 +214,16 @@
             <button id="shopStage1" class="parts-card" type="button"><img id="shopStage1Art" class="parts-card-icon" src="assets/ui/shop/engine_l1.png" alt=""><span class="parts-card-content"><strong>Stage 1</strong><span id="shopStage1Effect">+4% improvement</span><span id="shopStage1Metric" class="parts-card-metric"></span><span class="parts-card-bars" aria-hidden="true"><span id="shopStage1CurrentBar"></span><span id="shopStage1TargetBar"></span></span><span id="shopStage1Secondary" class="parts-card-secondary"></span></span><small id="shopStage1Status">120 credits</small></button>
             <button id="shopStage2" class="parts-card" type="button"><img id="shopStage2Art" class="parts-card-icon" src="assets/ui/shop/engine_l2.png" alt=""><span class="parts-card-content"><strong>Stage 2</strong><span id="shopStage2Effect">+8% total improvement</span><span id="shopStage2Metric" class="parts-card-metric"></span><span class="parts-card-bars" aria-hidden="true"><span id="shopStage2CurrentBar"></span><span id="shopStage2TargetBar"></span></span><span id="shopStage2Secondary" class="parts-card-secondary"></span></span><small id="shopStage2Status">260 credits</small></button>
           </div><p class="parts-note">Blue shows current performance. The second bar shows that stage: green for higher, red for lower and blue for unchanged. Values are relative to the standard setup. Stages are purchased in order and follow component changes during this championship.</p></section>
-          <section class="parts-panel parts-compare"><h2><img src="assets/ui/shop/icon_cart.svg" alt=""> Compare &amp; buy</h2><div class="parts-compare-stages"><div><small>CURRENT</small><img id="shopCompareCurrentArt" src="assets/ui/shop/engine_l0.png" alt=""><strong id="shopCurrentStage"></strong></div><img class="parts-compare-arrow" src="assets/ui/shop/compare_chevrons.png" alt=""><div><small>SELECTED</small><img id="shopCompareSelectedArt" src="assets/ui/shop/engine_l1.png" alt=""><strong id="shopSelectedStage"></strong></div></div><h4>Performance comparison</h4><p id="shopComparison"></p><div id="shopCompareMetrics" class="parts-compare-metrics"><div><strong id="shopComparePrimary"></strong><span class="parts-card-bars" aria-hidden="true"><span id="shopComparePrimaryCurrent"></span><span id="shopComparePrimaryTarget"></span></span></div><div><strong id="shopCompareSecondary"></strong><span class="parts-card-bars" aria-hidden="true"><span id="shopCompareSecondaryCurrent"></span><span id="shopCompareSecondaryTarget"></span></span></div></div><p id="shopDescription" class="parts-detail"></p><p id="menuChampUpgradeStatus" class="parts-status" role="status" aria-live="polite"></p><button id="shopBuy" class="parts-buy" type="button">Buy upgrade</button><button id="menuChampGarage" class="parts-secondary" type="button">Change car setup</button></section>
+          <section class="parts-panel parts-compare"><h2><img src="assets/ui/shop/icon_cart.svg" alt=""> Compare &amp; buy</h2><div class="parts-compare-stages"><div><small>CURRENT</small><img id="shopCompareCurrentArt" src="assets/ui/shop/engine_l0.png" alt=""><strong id="shopCurrentStage"></strong></div><img class="parts-compare-arrow" src="assets/ui/shop/compare_chevrons.png" alt=""><div><small>SELECTED</small><img id="shopCompareSelectedArt" src="assets/ui/shop/engine_l1.png" alt=""><strong id="shopSelectedStage"></strong></div></div><h4>Performance comparison</h4><p id="shopComparison"></p><div id="shopCompareMetrics" class="parts-compare-metrics"><div><strong id="shopComparePrimary"></strong><span class="parts-card-bars" aria-hidden="true"><span id="shopComparePrimaryCurrent"></span><span id="shopComparePrimaryTarget"></span></span></div><div><strong id="shopCompareSecondary"></strong><span class="parts-card-bars" aria-hidden="true"><span id="shopCompareSecondaryCurrent"></span><span id="shopCompareSecondaryTarget"></span></span></div></div><p id="shopDescription" class="parts-detail"></p><p id="menuChampUpgradeStatus" class="parts-status" role="status" aria-live="polite"></p><button id="shopBuy" class="parts-buy" type="button">Buy upgrade</button><button id="menuChampGarage" class="parts-secondary" type="button">Change car setup</button>
+            <section id="shopRepairs" class="champ-repair vehicle-health" aria-label="Championship repairs" hidden>
+              <div><span>CHAMPIONSHIP HEALTH</span><strong id="shopChampHealth">100%</strong></div>
+              <meter id="shopChampHealthMeter" min="0" max="100" value="100" aria-label="Championship vehicle health"></meter>
+              <p id="shopRepairRate"></p>
+              <label id="shopRepairChoice" class="repair-choice" hidden>Repair amount <input id="shopRepairAmount" type="range" min="1" max="100" value="1" aria-describedby="shopRepairBuy"></label>
+              <button id="shopRepairBuy" class="parts-secondary" type="button">Repair</button>
+              <p id="shopRepairStatus" class="repair-status" role="status"></p>
+            </section>
+          </section>
         </div><p class="parts-note">Arrow keys or D-pad: left/right switches panels; up/down selects items. Enter or A: select or buy. Esc or B: back.</p><footer class="parts-footer"><button id="shopBack" type="button">← Championship standings</button><button id="shopNextRace" type="button">Continue to next race →</button></footer>
       </section>
       <section id="menuAI" class="menu-card menu-subpage" hidden>
@@ -579,6 +619,10 @@
       <button id="touchAccelerate" class="touch-accelerate" type="button" aria-label="Accelerate"><strong>RT</strong><small>ACCELERATE</small></button>
     </div>
     <button id="touchPauseTest" class="touch-pause-test" type="button" aria-label="Pause test drive">Ⅱ <span>PAUSE</span></button>
+    <div class="vehicle-health touch-test-health">
+      <div><span>HEALTH</span><strong id="touchHealth">100%</strong></div>
+      <meter id="touchHealthMeter" min="0" max="100" value="100" aria-label="Vehicle health"></meter>
+    </div>
   </section>
   <section id="quickRaceHud" hidden aria-label="Race display">
     <div class="quick-track" aria-label="Current track"><span>TRACK</span><strong id="quickTrackName"></strong></div>
@@ -599,6 +643,10 @@
       <div id="quickLapPanel" class="quick-stat"><span>LAP</span><strong id="quickLap">1</strong></div>
       <div class="quick-stat quick-speed"><span>SPEED</span><strong><span id="quickSpeed">0</span> <small>km/h</small></strong></div>
       <button id="quickPauseButton" type="button" aria-label="Pause race">Ⅱ <span>PAUSE</span></button>
+      <div class="vehicle-health quick-health">
+        <div><span>HEALTH</span><strong id="quickHealth">100%</strong></div>
+        <meter id="quickHealthMeter" min="0" max="100" value="100" aria-label="Vehicle health"></meter>
+      </div>
     </div>
     <div id="quickCountdown" hidden aria-live="assertive"></div>
     <div id="quickResultsBackdrop" class="quick-results-backdrop" hidden aria-hidden="true"></div>
@@ -610,7 +658,8 @@
         <h1><img src="assets/ui/results/finished_flag.png" alt=""> FINISHED</h1>
         <p id="quickResultsTrack" class="quick-track-detail"></p>
         <p id="quickResultsStatus"></p>
-        <ol id="quickResultsList" aria-label="Finishing order and race times"></ol>
+        <div class="quick-results-health-label" aria-hidden="true">HEALTH</div>
+        <ol id="quickResultsList" aria-label="Finishing order, race times and vehicle health"></ol>
       </div>
       <div id="quickChampionshipSummary" class="quick-championship" hidden>
         <div class="quick-championship-title"><img src="assets/ui/results/trophy_laurels.png" alt=""><strong>CHAMPIONSHIP STANDINGS</strong></div>
@@ -620,7 +669,7 @@
       </div></div></div>
       <div id="quickResultsActions" class="quick-results-actions" hidden>
         <button id="quickResultsNext" type="button" hidden>Next race <span>A / Enter</span></button>
-        <button id="quickResultsUpgrades" type="button" hidden>Championship upgrades <span>X</span></button>
+        <button id="quickResultsUpgrades" type="button" hidden>Championship shop <span>X</span></button>
         <button id="quickResultsReplay" type="button">Race again <span>X / Enter</span></button>
         <button id="quickResultsExit" type="button">Back to menu <span>B / Esc</span></button>
       </div>
@@ -664,6 +713,10 @@
   <aside id="driveHud" hidden aria-label="Test drive controls">
     <h2>TEST DRIVE <button id="exitDrive" type="button">Back to editor · Y / Esc</button></h2>
     <div class="drive-speed"><strong id="driveSpeed">0</strong><span>km/h</span><span id="driveState">Ready</span></div>
+    <div class="vehicle-health">
+      <div><span>HEALTH</span><strong id="driveHealth">100%</strong></div>
+      <meter id="driveHealthMeter" min="0" max="100" value="100" aria-label="Vehicle health"></meter>
+    </div>
     <section class="race-hud" aria-label="Race timing">
       <div class="race-heading"><strong id="raceMode">Free drive</strong><span id="raceProgress"></span></div>
       <div id="raceTime" class="race-time">0:00.000</div>

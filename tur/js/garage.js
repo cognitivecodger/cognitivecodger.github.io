@@ -3,7 +3,10 @@
   'use strict';
   const KEY='trackshift.garage.v1';
   const PARTS={Engine:['engine','ENGINES'],Tyres:['tyres','TYRES'],Drivetrain:['drivetrain','DRIVETRAINS'],Suspension:['suspension','SUSPENSIONS'],Steering:['steering','STEERINGS'],Assist:['assist','STEERING_ASSISTS']};
-  const COLOURS={Orange:0xec963f,Blue:0x278ef6,Red:0xe64d42,Green:0x32b879,Purple:0xa35ced,White:0xdce7ec};
+  const COLOURS={Black:0x161a22,Charcoal:0x414957,Silver:0xa6afb8,White:0xdce7ec,Cream:0xfff0ca,Sand:0xcdad79,
+    Maroon:0x791c36,Red:0xe64d42,Orange:0xec963f,Bronze:0x9d5b37,Gold:0xcf9b2d,Yellow:0xffdc46,
+    Olive:0x627239,Green:0x32b879,Lime:0xa8d94d,Mint:0x91eab5,Teal:0x177f83,Cyan:0x31d8eb,
+    Sky:0x85bdff,Blue:0x278ef6,Navy:0x20316e,Purple:0xa35ced,Lavender:0xc6a9f5,Pink:0xea79b7};
   const hexColour=colour=>'#'+colour.toString(16).padStart(6,'0');
   // Retain custom IDs through loading failures and let older setups use the catalogue default.
   const savedBody=value=>TrackCarBodies.isBodyId(value)?value:null;
@@ -173,7 +176,11 @@
       const choices=catalog[collection],index=choices.findIndex(item=>item.id===draft[key]),next=Math.max(0,Math.min(choices.length-1,index+step));
       draft={...draft,[key]:choices[next].id};render();status('Changes are a preview until you apply the setup.');
     });
-    for(const [name,value] of Object.entries(COLOURS))$('garageColour'+name).addEventListener('click',()=>previewPaint(value));
+    for(const [name,value] of Object.entries(COLOURS)){
+      const swatch=$('garageColour'+name);
+      swatch.style.backgroundColor=hexColour(value);
+      swatch.addEventListener('click',()=>previewPaint(value));
+    }
     $('garagePaintChannel').addEventListener('change',renderPaint);
     $('garageDefaultPaint').addEventListener('click',()=>previewPaint());
     for(const event of ['input','change'])$('garageCustomPaint').addEventListener(event,()=>{

@@ -2,6 +2,13 @@
 (function () {
   'use strict';
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const MAX_HEALTH=100;
+  function damageFromImpact(state,speedChange) {
+    if(!Number.isFinite(state.health) || !Number.isFinite(speedChange))return;
+    // Ignore light contact and scale the damage with the severity of the impact.
+    const severity=speedChange-1.5;
+    if(severity>0)state.health=clamp(state.health-.09*severity*severity,0,MAX_HEALTH);
+  }
   // Extra extension beyond the unloaded spring length. Keep tyres close to the
   // chassis in flight; the loaded ride height and compression stay unchanged.
   const CONFIG=Object.freeze({step:1/120,gravity:16,restLength:.76,travel:.04,stiffness:140,damping:17,
@@ -271,9 +278,17 @@
     return null;
   }
   function resolveWalls(world,state,previous,dt,collider) {
-    let from={...previous},to={x:state.x,y:state.y,z:state.z},hits=0;
+    let from={...previous},to={x:state.x,y:state.y,z:state.z},hits=0,peakImpact=0;
     const {radius}=collider,shape=bodyShape(state,collider);
-    const response=(nx,nz)=>{const into=state.vx*nx+state.vz*nz;if(into<0){if(into<-.8){const events=state.soundImpacts??(state.soundImpacts={});events.metal=Math.max(events.metal??0,-into);}state.vx-=into*nx;state.vz-=into*nz;state.vx*=.985;state.vz*=.985;}hits++;};
+    const response=(nx,nz)=>{
+      const into=state.vx*nx+state.vz*nz;
+      if(into<0){
+        peakImpact=Math.max(peakImpact,-into);
+        if(into<-.8){const events=state.soundImpacts??(state.soundImpacts={});events.metal=Math.max(events.metal??0,-into);}
+        state.vx-=into*nx;state.vz-=into*nz;state.vx*=.985;state.vz*=.985;
+      }
+      hits++;
+    };
     for(let iteration=0;iteration<3;iteration++) {
       let first=null;
       for(const wall of world.nearbyWalls(from,to,radius)) {const hit=sweep(state,from,to,wall,shape);if(hit && (!first || hit.time<first.time))first=hit;}
@@ -292,6 +307,8 @@
       if(!nearest)break;
       const move=Math.min(remaining,nearest.depth+.0001);state.x+=nearest.nx*move;state.z+=nearest.nz*move;remaining-=move;response(nearest.nx,nearest.nz);
     }
+    // Adjacent wall faces can resolve the same impact in one physics step.
+    damageFromImpact(state,peakImpact);
     return hits;
   }
   function create(world,runtime,index=0,options={}) {
@@ -330,7 +347,8 @@
     else if(seed && options.direction===-1)seed.yaw+=Math.PI;
     if(!seed)throw Error('This section has no usable road surface.');
     const wheelFeedback=()=>({yawRate:0,cornerYawRate:0,frontGripLoss:0,rearGripLoss:0,frontWheelSlip:0,rearWheelSlip:0,wheelSpins:{FL:0,FR:0,RL:0,RR:0}});
-    const state={...seed,...wheelFeedback(),scale,trackPiece:null,routePiece:index,routeValid:false,vx:0,vy:0,vz:0,pitch:0,roll:0,pitchRate:0,rollRate:0,steering:0,contacts:[],grounded:0,airTime:0,collisions:0,wheelSpin:0,frontWheelSpin:0,rearWheelSpin:0,slideYawRate:0,handbrakeActive:false,handbrakeDirection:0,wheelSlip:0,brakeDemand:0,engineRPM:1000,engineLoad:0,resets:0,recoveries:0};
+    const health=Number.isFinite(options.initialHealth)?clamp(options.initialHealth,0,MAX_HEALTH):MAX_HEALTH;
+    const state={...seed,...wheelFeedback(),scale,health,trackPiece:null,routePiece:index,routeValid:false,vx:0,vy:0,vz:0,pitch:0,roll:0,pitchRate:0,rollRate:0,steering:0,contacts:[],grounded:0,airTime:0,collisions:0,wheelSpin:0,frontWheelSpin:0,rearWheelSpin:0,slideYawRate:0,handbrakeActive:false,handbrakeDirection:0,wheelSlip:0,brakeDemand:0,engineRPM:1000,engineLoad:0,resets:0,recoveries:0};
     const links=routeLinks(runtime),rideHeight=size.restLength-CONFIG.gravity/size.stiffness,maxLandingAdvance=3;
     // Optional arcade difficulty tuning scales forward engine pull only;
     // braking, reverse, top speed, traction and collision stay physical.
@@ -753,7 +771,7 @@
       }
       return [];
     }
-    function reset() {
+    function reset({repair=false}={}) {
       state.soundImpacts={};
       window.TrackBoost?.reset(state);state.boostLevel=0;
       Object.assign(state,seed,wheelFeedback(),{vx:0,vy:0,vz:0,pitch:0,roll:0,pitchRate:0,rollRate:0,steering:0,airTime:0,wheelSpin:0,frontWheelSpin:0,rearWheelSpin:0,slideYawRate:0,handbrakeActive:false,handbrakeDirection:0,wheelSlip:0,brakeDemand:0,engineRPM:1000,engineLoad:0,collisions:0,recoveries:0});
@@ -768,6 +786,7 @@
         throw Error('Not enough headroom for this car size here. Choose a smaller car or another section.');
       state.contacts=contacts.map((hit,i)=>({name:CORNERS[i].name,hit,length:size.restLength-CONFIG.gravity/size.stiffness,force:CONFIG.gravity/4,anchor:mount(state,CORNERS[i])}));
       state.grounded=4;accumulator=0;lastRoad=null;roadHistory.length=0;surfaceExitWindow=0;grassTrip=null;flightTrip=null;flightAnchor=null;state.lastRouteRejoin=null;routeIndex=index;recoveryReason=null;bankResponse=0;updateRoute(state);rememberRoad();
+      if(repair)state.health=MAX_HEALTH;
       options.onReset?.(state);
     }
     function recover(recoveryOptions) {
@@ -1114,5 +1133,5 @@
     reset();
     return {state,advance,reset,recover,world,size,build,upgrades:Object.freeze({...upgrades}),section:index,get recoveryPoint(){return lastRoad?{...lastRoad.point}:null;},get recoverySection(){return lastRoad?.pieceIndex??null;},get recoveryReason(){return recoveryReason;}};
   }
-  window.TrackVehicle={CONFIG,CORNERS,ENGINES,TYRES,SUSPENSIONS,DRIVETRAINS,STEERINGS,STEERING_ASSISTS,PRESETS,resolveBuild,tyreResponse,dimensions,makeWorld,create,mount,wheelMotion,collisionHeight};
+  window.TrackVehicle={CONFIG,MAX_HEALTH,CORNERS,ENGINES,TYRES,SUSPENSIONS,DRIVETRAINS,STEERINGS,STEERING_ASSISTS,PRESETS,resolveBuild,tyreResponse,dimensions,makeWorld,create,mount,wheelMotion,collisionHeight,damageFromImpact};
 })();
