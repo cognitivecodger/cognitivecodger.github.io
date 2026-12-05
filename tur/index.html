@@ -9,34 +9,34 @@
   <link rel="shortcut icon" href="assets/branding/favicon.ico">
   <link rel="stylesheet" href="css/style.css?v=race2">
   <link rel="stylesheet" href="css/editor-theme.css?v=ground-mesh1">
-  <link rel="stylesheet" href="css/garage.css?v=shop-art1">
+  <link rel="stylesheet" href="css/garage.css?v=paint-groups1">
   <link rel="stylesheet" href="css/race-hud.css?v=results-car1">
   <script defer src="assets/vendor/three-r152/three.min.js"></script>
   <script defer src="js/track-code.js?v=boost1"></script>
   <script defer src="data/track-packs.js?v=tur-championship1"></script>
   <script defer src="js/race.js"></script>
   <script defer src="js/boost.js?v=boost100accel"></script>
-  <script defer src="js/geometry.js?v=boost3"></script>
+  <script defer src="js/geometry.js?v=grass-rejoin1"></script>
   <script defer src="js/terrain.js"></script>
-  <script defer src="js/scenery.js?v=elevated-supports-joined3"></script>
+  <script defer src="js/scenery.js?v=grass-rejoin1"></script>
   <script defer src="js/editor.js?v=set-first1"></script>
-  <script defer src="js/vehicle.js?v=champ-upgrades1"></script>
+  <script defer src="js/vehicle.js?v=body-collision1"></script>
   <script defer src="js/controller.js"></script>
   <script defer src="js/touch-controls.js?v=touch3"></script>
-  <script defer src="js/ai.js?v=unified-ai1"></script>
+  <script defer src="js/ai.js?v=body-collision1"></script>
   <script defer src="js/ai-racing.js?v=unified-ai1"></script>
   <script defer src="js/lap-recording.js?v=3"></script>
   <script defer src="js/audio.js?v=car-setups1"></script>
-  <script defer src="js/skids.js"></script>
-  <script defer src="js/car-bodies.js?v=blockform17"></script>
-  <script defer src="js/driving.js?v=rival-paints1"></script>
+  <script defer src="js/skids.js?v=overall-scale1"></script>
+  <script defer src="js/car-bodies.js?v=lamp-shapes1"></script>
+  <script defer src="js/driving.js?v=car-catalogue1"></script>
   <script defer src="js/library.js"></script>
   <script defer src="js/packs.js?v=unified-ai1"></script>
   <script defer src="js/builder-packs.js"></script>
-  <script defer src="js/championship.js?v=results-car1"></script>
+  <script defer src="js/championship.js?v=paint-groups1"></script>
   <script defer src="js/menu-controls.js?v=parts-navigation1"></script>
-  <script defer src="js/garage.js?v=blockform1"></script>
-  <script defer src="js/app.js?v=results-car1"></script>
+  <script defer src="js/garage.js?v=car-catalogue1"></script>
+  <script defer src="js/app.js?v=paint-groups1"></script>
   <script defer src="js/editor-ui.js"></script>
 </head>
 <body class="menu-mode">
@@ -48,7 +48,7 @@
       <section id="menuHome" class="menu-card">
         <p class="menu-eyebrow">RACE &bull; CREATE &bull; SHARE</p><h1>Your track.<br><em>Your rules.</em></h1>
         <p class="menu-intro">Build your own circuits, take them for a spin and share them with friends.</p>
-        <div class="menu-current-car" aria-label="Your current vehicle"><canvas id="menuCarPreview" aria-hidden="true"></canvas><div><small>YOUR CAR</small><strong id="menuCarBody">Basic car</strong><span id="menuCarSetup">Balanced setup</span></div></div>
+        <div class="menu-current-car" aria-label="Your current vehicle"><canvas id="menuCarPreview" aria-hidden="true"></canvas><div><small>YOUR CAR</small><strong id="menuCarBody">Vehicle</strong><span id="menuCarSetup">Balanced setup</span></div></div>
         <div class="menu-actions"><button id="menuContinueChampionship" class="menu-primary" type="button" hidden><span>00</span> Continue championship <b>&rarr;</b></button><button id="menuChampionshipButton" type="button"><span>01</span> Championships <b>&rarr;</b></button><button id="menuQuick" class="menu-primary" type="button"><span>02</span> Quick race <b>&rarr;</b></button><button id="menuOptionsButton" type="button"><span>03</span> Options <b>&rarr;</b></button><button id="menuToolsButton" type="button"><span>04</span> Workshop <b>&rarr;</b></button></div>
         <a id="menuSupport" class="menu-support" href="https://buymeacoffee.com/cognitivecodger" target="_blank" rel="noopener noreferrer" aria-label="Support TUR development on Buy Me a Coffee (opens in a new tab)"><span aria-hidden="true">♡</span> Support TUR Development <b aria-hidden="true">↗</b></a>
         <p class="menu-support-note">Free to play. Always optional.</p>
@@ -87,18 +87,22 @@
         <header class="garage-heading"><div><p class="garage-kicker">TUR / GARAGE</p><h1>Vehicle <em>tuning</em></h1></div><span class="garage-badge">YOUR BUILD &bull; YOUR RULES</span></header>
         <div class="garage-layout">
           <aside class="garage-panel garage-vehicles"><h2><span aria-hidden="true">◆</span> My vehicle</h2>
-            <div class="garage-car-card"><span class="garage-car-icon" aria-hidden="true">▰</span><span><strong id="garageBodyCard">Basic car</strong><small>Choose a body style below</small></span></div>
-            <label class="garage-label" for="garageBody">Body style</label><select id="garageBody" aria-label="Vehicle body style"><option value="basic">Basic car</option><option value="wedge">Wedge GT</option><option value="compact">Compact hatch</option></select>
+            <div class="garage-car-card"><span class="garage-car-icon" aria-hidden="true">▰</span><span><strong id="garageBodyCard">Vehicle</strong><small>Choose a body style below</small></span></div>
+            <label class="garage-label" for="garageBody">Body style</label><select id="garageBody" aria-label="Vehicle body style" disabled></select>
             <label class="garage-label" for="garagePreset">Starting setup</label><select id="garagePreset" aria-label="Starting vehicle setup"></select>
             <p class="garage-copy">Choose a preset or mix your own components. Each setup uses the current car.</p><button id="garageReset" type="button" class="garage-reset">↺ Reset preview</button>
-            <div class="garage-colours"><span class="garage-label">Body colour</span><div role="group" aria-label="Car body colour">
-              <button id="garageColourOrange" class="garage-swatch orange" type="button" aria-label="Orange car" title="Orange"></button><button id="garageColourBlue" class="garage-swatch blue" type="button" aria-label="Blue car" title="Blue"></button><button id="garageColourRed" class="garage-swatch red" type="button" aria-label="Red car" title="Red"></button><button id="garageColourGreen" class="garage-swatch green" type="button" aria-label="Green car" title="Green"></button><button id="garageColourPurple" class="garage-swatch purple" type="button" aria-label="Purple car" title="Purple"></button><button id="garageColourWhite" class="garage-swatch white" type="button" aria-label="White car" title="White"></button>
-            </div></div>
+            <div class="garage-colours"><label class="garage-label" for="garagePaintChannel">Paint colour</label>
+              <select id="garagePaintChannel"><option value="Body">Primary (Body)</option><option value="Secondary">Secondary</option><option value="Accent1">Accent 1</option><option value="Accent2">Accent 2</option></select>
+              <div class="garage-paint-samples" role="group" aria-label="Paint swatches">
+              <button id="garageColourOrange" class="garage-swatch orange" type="button" aria-label="Orange" title="Orange"></button><button id="garageColourBlue" class="garage-swatch blue" type="button" aria-label="Blue" title="Blue"></button><button id="garageColourRed" class="garage-swatch red" type="button" aria-label="Red" title="Red"></button><button id="garageColourGreen" class="garage-swatch green" type="button" aria-label="Green" title="Green"></button><button id="garageColourPurple" class="garage-swatch purple" type="button" aria-label="Purple" title="Purple"></button><button id="garageColourWhite" class="garage-swatch white" type="button" aria-label="White" title="White"></button>
+              </div><div class="garage-paint-actions"><label for="garageCustomPaint">Custom colour</label><input id="garageCustomPaint" type="color" value="#ec963f"><button id="garageDefaultPaint" type="button">Use default</button></div>
+              <p id="garagePaintHelp" class="garage-copy" hidden></p>
+            </div>
             <label class="garage-label" for="garageSaved">Saved setups</label><select id="garageSaved" aria-label="Saved vehicle setups"></select>
             <div class="garage-actions-small"><button id="garageLoad" type="button">Load</button><button id="garageDelete" type="button">Delete</button></div>
             <label class="garage-label" for="garageName">Name this setup</label><input id="garageName" maxlength="48" type="text" placeholder="My setup" autocomplete="off"><button id="garageSave" class="garage-save" type="button">Save setup</button><p class="garage-copy">Setups are saved in this browser, separately from track backups.</p>
           </aside>
-          <section class="garage-centre" aria-label="Current vehicle preview"><div class="garage-stage"><div class="garage-stage-title"><span>YOUR VEHICLE</span><strong id="garageBodyTitle">Basic car</strong><small id="garagePreviewLabel">Balanced setup</small></div>
+          <section class="garage-centre" aria-label="Current vehicle preview"><div class="garage-stage"><div class="garage-stage-title"><span>YOUR VEHICLE</span><strong id="garageBodyTitle">Vehicle</strong><small id="garagePreviewLabel">Balanced setup</small></div>
             <canvas id="garageCarPreview" class="garage-car-preview" role="img" aria-label="3D preview of the selected car"></canvas>
             <span id="garagePreviewMessage" class="garage-stage-note">Current in-game car</span></div>
             <div class="garage-performance"><h2>Build overview</h2><div class="garage-metrics"><div><small>TOP SPEED</small><strong id="garageTopSpeed">—</strong></div><div><small>ENGINE PULL</small><strong id="garageAcceleration">—</strong></div><div><small>DRIVE</small><strong id="garageDriveMetric">—</strong></div><div><small>STEERING</small><strong id="garageSteeringMetric">—</strong></div></div>
@@ -118,7 +122,7 @@
       <section id="menuRace" class="menu-card menu-subpage race-setup-card" aria-label="Quick Race setup" hidden>
         <div class="race-setup-top"><button id="menuRaceBack" class="menu-back" type="button">&larr; Back to main menu</button><span>QUICK RACE</span></div>
         <div class="menu-actions race-setup-actions race-setup-actions-first"><button id="menuRival" class="menu-primary" type="button" title="Race the selected number of AI opponents; you start at the back of the grid.">Race AI opponents <b>&rarr;</b></button><button id="menuTimed" type="button" title="Drive a timed run without AI opponents.">Start timed run <b>&rarr;</b></button><button id="menuFreeDrive" type="button" title="Drive without a timed race.">Free drive <b>&rarr;</b></button></div>
-        <button id="menuRaceCar" class="race-current-car" type="button">Your car: <span id="menuRaceCarValue">Basic car · Balanced</span> <b>Change &rarr;</b></button>
+        <button id="menuRaceCar" class="race-current-car" type="button">Your car: <span id="menuRaceCarValue">Vehicle · Balanced</span> <b>Change &rarr;</b></button>
         <button id="menuRaceRandomize" class="race-current-car" type="button" title="Randomise the track and race settings while keeping the selected pack, difficulty and laps.">🎲 Randomise race settings <b>↻</b></button>
         <div class="race-config" aria-label="Race settings">
           <div class="race-row"><label for="menuRacePack" class="race-row-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3zM3 9h18M7 4v4m10-4v4"/></svg><span>Track pack</span></label><div class="race-choice"><button id="menuRacePackPrev" class="race-step" type="button" tabindex="-1" aria-label="Previous track pack">&#8249;</button><select id="menuRacePack" aria-label="Choose a track pack for Quick Race"></select><button id="menuRacePackNext" class="race-step" type="button" tabindex="-1" aria-label="Next track pack">&#8250;</button></div></div>
@@ -138,7 +142,7 @@
         <div class="race-setup-top"><button id="menuChampBack" class="menu-back" type="button">&larr; Back to main menu</button><span>CHAMPIONSHIP</span></div>
         <div id="menuChampSetup">
           <div class="menu-actions race-setup-actions race-setup-actions-first"><button id="menuChampStart" class="menu-primary" type="button" title="Race the selected track pack and earn championship points.">Start championship <b>&rarr;</b></button></div>
-          <button id="menuChampCar" class="race-current-car" type="button">Your car: <span id="menuChampCarValue">Basic car · Balanced</span> <b>Change &rarr;</b></button>
+          <button id="menuChampCar" class="race-current-car" type="button">Your car: <span id="menuChampCarValue">Vehicle · Balanced</span> <b>Change &rarr;</b></button>
           <div class="race-config" aria-label="Championship settings">
             <div class="race-row"><label for="menuChampPack" class="race-row-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v13H3zM3 9h18M7 4v4m10-4v4"/></svg><span>Track pack</span></label><div class="race-choice"><button id="menuChampPackPrev" class="race-step" type="button" tabindex="-1" aria-label="Previous track pack">&#8249;</button><select id="menuChampPack" aria-label="Choose a championship pack"></select><button id="menuChampPackNext" class="race-step" type="button" tabindex="-1" aria-label="Next track pack">&#8250;</button></div></div>
             <div class="race-row"><label for="menuChampOpponents" class="race-row-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2M4 8a2 2 0 0 0 0 4m16-4a2 2 0 0 1 0 4"/></svg><span>AI opponents</span></label><div class="race-choice"><button id="menuChampOpponentsPrev" class="race-step" type="button" tabindex="-1" aria-label="Previous ai opponents">&#8249;</button><select id="menuChampOpponents" aria-label="Choose the number of AI opponents"><option value="1">1 opponent</option><option value="2">2 opponents</option><option value="3">3 opponents</option><option value="4">4 opponents</option><option value="5">5 opponents</option><option value="6">6 opponents</option><option value="7" selected>7 opponents</option></select><button id="menuChampOpponentsNext" class="race-step" type="button" tabindex="-1" aria-label="Next ai opponents">&#8250;</button></div></div>

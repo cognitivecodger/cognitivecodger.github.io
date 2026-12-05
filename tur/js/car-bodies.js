@@ -2,7 +2,20 @@
 (function(){
   'use strict';
   const FACE_VERTS=[[3,2,6,7],[1,0,4,5],[0,3,7,4],[2,1,5,6],[4,7,6,5],[0,1,2,3]];
-  const palette={Body:0xdd5149,Secondary:0xe5e3d9,Trim:0x344350,Accent:0xf9bf69,Glass:0x2d4e62,Headlight:0xfff0b7,BrakeLight:0xfa4354,Metal:0xb3bdc8};
+  const palette={Body:0xdd5149,Secondary:0xe5e3d9,Trim:0x344350,Accent1:0xf9bf69,Accent2:0x38b7c6,Glass:0x2d4e62,Headlight:0xfff0b7,BrakeLight:0xfa4354,Metal:0xb3bdc8};
+  const EXTRA_PAINT=['Secondary','Accent1','Accent2'];
+  const isPaintColour=value=>Number.isInteger(value)&&value>=0&&value<=0xffffff;
+  function paintOverrides(value){
+    return Object.fromEntries(EXTRA_PAINT.filter(key=>isPaintColour(value?.[key])).map(key=>[key,value[key]]));
+  }
+  function applyPaint(channels,primary,paint){
+    for(const [key,{material,tint,optional}] of Object.entries(channels)){
+      const override=key==='Body'?primary:paint?.[key];
+      const colour=override??tint??primary;
+      if(material.color?.setHex)material.color.setHex(colour);else material.color=colour;
+      if(optional)for(const mesh of optional)mesh.visible=override!==undefined;
+    }
+  }
   const catalogue=new Map(),sharedGeometry=new WeakSet();
   const prefix='blockform:';
   let loading=null;
@@ -28,6 +41,43 @@
     const parsed=Number(value)||fallback;
     return Math.max(min,Math.min(max,parsed));
   };
+  const positiveScale=value=>Number.isFinite(value)&&value>0;
+  const lampLength=(value,fallback)=>Number.isFinite(value)?Math.max(.04,Math.min(1.5,value)):fallback;
+  const lampPosition=value=>Number.isFinite(value)?Math.max(0,Math.min(1,value)):.5;
+  function detailCentre([a,b,c,d],index,position,horizontalPosition,side){
+    const t=lampPosition(position),across=lampPosition(horizontalPosition);
+    const u=(index===1?side==='R':side==='L')?across:1-across;
+    // Top faces run rear to front. Upright faces run bottom to top.
+    return index===4?lerp(lerp(a,b,t),lerp(d,c,t),u):lerp(lerp(a,d,t),lerp(b,c,t),u);
+  }
+
+  function faceDecalTriangles(outline,face,n,flipped){
+    const [a,b,c,d]=flipped?[face[1],face[2],face[3],face[0]]:face;
+    const offset=mul(n,.028);
+    const lifted=outline.map(p=>add(p,offset));
+    const flat=[[lifted[0],lifted[1],lifted[2]],[lifted[0],lifted[2],lifted[3]]];
+    const firstPlane=normal(a,b,c);
+    if(Math.abs(dot(firstPlane,sub(d,a)))<1e-7)return flat;
+    // Clip the outline to each side of the rendered diagonal, then place it on that triangle's plane.
+    const seamNormal=cross(sub(c,a),n),triangles=[];
+    for(const [edge,plane] of [[b,firstPlane],[d,normal(a,c,d)]]){
+      const direction=Math.sign(dot(seamNormal,sub(edge,a))),alignment=dot(plane,n);
+      if(!direction||Math.abs(alignment)<1e-6)return flat;
+      const distance=p=>dot(seamNormal,sub(p,a))*direction;
+      const points=[];
+      for(let i=0;i<outline.length;i++){
+        const p=outline[i],q=outline[(i+1)%outline.length],dp=distance(p),dq=distance(q);
+        if(dp>=0)points.push(p);
+        if(dp*dq<0)points.push(lerp(p,q,dp/(dp-dq)));
+      }
+      const onFace=points.map(p=>add(add(p,mul(n,-dot(plane,sub(p,a))/alignment)),offset));
+      for(let i=1;i+1<onFace.length;i++){
+        const [p,q,r]=[onFace[0],onFace[i],onFace[i+1]];
+        if(Math.hypot(...cross(sub(q,p),sub(r,p)))>1e-12)triangles.push([p,q,r]);
+      }
+    }
+    return triangles;
+  }
 
   function compile(project){
     if(project?.format!=='blockform-car-studio'||project.version!==1||!Array.isArray(project.blocks)||!project.blocks.length)throw Error('Expected a version 1 BlockForm car project with blocks');
@@ -39,33 +89,59 @@
       for(const p of vertices)for(let i=0;i<3;i++){min[i]=Math.min(min[i],p[i]);max[i]=Math.max(max[i],p[i]);}
       blocks.set(id,{...block,centre:centre(vertices)});
     }
-    // Fit the stock body envelope with one scale and keep the TUR chassis origin.
-    const spans=sub(max,min),scale=Math.min(1.72/spans[0],1.10/spans[1],3.5/spans[2]);
-    if(!spans.every(span=>Number.isFinite(span)&&span>0)||!Number.isFinite(scale)||scale<=0)throw Error('Invalid vehicle bounds');
-    const {frontZ,rearZ,frontX,rearX,radius}=project.wheels??{};
+    // Authored overall scale locks the original fit so size edits survive import.
+    const spans=sub(max,min),stockFit=Math.min(1.72/spans[0],1.10/spans[1],3.5/spans[2]);
+    const scale=positiveScale(project.turFit)?project.turFit:stockFit;
+    const applied=project.appliedScale;
+    const [sx,sy,sz]=Array.isArray(applied)&&applied.length===3&&applied.every(positiveScale)?applied:[1,1,1];
+    if(!spans.every(positiveScale)||!positiveScale(scale))throw Error('Invalid vehicle bounds');
+    const {frontZ,rearZ,frontX,rearX,radius,frontY:authoredFrontY,rearY:authoredRearY}=project.wheels??{};
     const hasGuides=Number.isFinite(frontZ)&&Number.isFinite(rearZ)&&frontZ>rearZ&&
       rearZ>=min[2]&&frontZ<=max[2]&&Number.isFinite(radius)&&radius>0&&2*radius<=spans[2];
     const tyreRadius=hasGuides?radius*scale:0;
-    // BlockForm draws the guide at Y=0. Place its tyre on the same nominal
-    // ground plane as the stock model, keeping the body and lights aligned.
-    const pivot=[(min[0]+max[0])/2,hasGuides?0:min[1],(min[2]+max[2])/2];
+    // Level the authored axle line on TUR's ground plane. Any rake belongs to
+    // the shell and its details while the physics still supplies suspension travel.
+    const frontY=hasGuides&&Number.isFinite(authoredFrontY)?authoredFrontY:0;
+    const rearY=hasGuides&&Number.isFinite(authoredRearY)?authoredRearY:0;
+    const pitch=frontY===rearY?0:Math.atan2(frontY-rearY,frontZ-rearZ);
+    const cos=Math.cos(pitch),sin=Math.sin(pitch);
+    const rotate=([x,y,z])=>[x,y*cos-z*sin,y*sin+z*cos];
+    const centreZ=(min[2]+max[2])/2;
+    const axleY=pitch?rearY+(frontY-rearY)*(centreZ-rearZ)/(frontZ-rearZ):frontY;
+    const pivot=[(min[0]+max[0])/2,hasGuides?axleY:min[1],centreZ];
     const yOffset=hasGuides?tyreRadius-.65:-.19;
-    const transform=p=>add(mul(sub(p,pivot),scale),[0,yOffset,0]);
-    const axleWheels=(x,z)=>{
+    const transform=p=>add(mul(rotate(sub(p,pivot)),scale),[0,yOffset,0]);
+    const bounds={min:transform(min),max:transform(max)};
+    if(pitch){
+      bounds.min.fill(Infinity);bounds.max.fill(-Infinity);
+      for(const block of blocks.values())for(const p of block.vertices){
+        const vertex=transform(p);
+        for(let i=0;i<3;i++){
+          bounds.min[i]=Math.min(bounds.min[i],vertex[i]);
+          bounds.max[i]=Math.max(bounds.max[i],vertex[i]);
+        }
+      }
+    }
+    const axleWheels=(x,y,z)=>{
       const distance=Number.isFinite(x)&&x>=0?x:2.025;
-      return [transform([-distance,0,z]),transform([distance,0,z])];
+      return [transform([-distance,y,z]),transform([distance,y,z])];
     };
     // Keep the existing visual tyre fit around each guide plane. The tyre
     // extends half its width to either side of this centre.
     const wheelLayout=hasGuides?{
       radius:tyreRadius,
-      front:axleWheels(frontX,frontZ),
-      rear:axleWheels(rearX,rearZ)
+      ...(sx!==1?{widthScale:sx}:{}),
+      front:axleWheels(frontX,frontY,frontZ),
+      rear:axleWheels(rearX,rearY,rearZ)
     }:null;
-    const colours=Object.fromEntries(Object.entries(palette).map(([name,fallback])=>[name,validColour(project.colors?.[name])?colour(project.colors[name]):fallback]));
+    const savedColours=project.colors;
+    const colours=Object.fromEntries(Object.entries(palette).map(([name,fallback])=>{
+      const value=name==='Accent1'&&!validColour(savedColours?.Accent1)?savedColours?.Accent:savedColours?.[name];
+      return [name,validColour(value)?colour(value):fallback];
+    }));
     const batches=new Map();
     function triangle(a,b,c,material,faceColour=null,lens=null){
-      const n=normal(a,b,c),custom=validColour(faceColour);
+      const n=rotate(normal(a,b,c)),custom=validColour(faceColour);
       const tint=custom?colour(faceColour):colours[material];
       const key=custom?'face:'+tint:lens??material;
       if(!batches.has(key))batches.set(key,{material:key,tint,positions:[],normals:[]});
@@ -76,62 +152,74 @@
       triangle(a,b,c,material,faceColour,lens);
       triangle(a,c,d,material,faceColour,lens);
     }
-    function face(block,index){
-      const corners=FACE_VERTS[index].map(i=>block.vertices[i]),middle=centre(corners);
+    function face(block,index,flipped=false){
+      const corners=FACE_VERTS[index].map(i=>block.vertices[i]);
+      // The quad emitter always cuts its first and third corners. Rotating
+      // the order by one corner selects the other diagonal.
+      if(flipped)corners.push(corners.shift());
+      const middle=centre(corners);
       const n=normal(...corners),reverse=dot(n,sub(middle,block.centre))<0;
       return {corners,middle,n:reverse?mul(n,-1):n,reverse};
     }
     for(const block of blocks.values()){
       try{
+        const flipped=Array.isArray(block.flippedDiagonals)?block.flippedDiagonals:[];
         for(let index=0;index<FACE_VERTS.length;index++){
-          const {corners,reverse}=face(block,index),[a,b,c,d]=corners;
-          // BlockForm's winding correction keeps the diagonal between a and c.
+          const {corners,reverse}=face(block,index,flipped[index]===true),[a,b,c,d]=corners;
+          // Winding correction keeps the selected diagonal.
           const outward=reverse?[a,d,c,b]:corners;
-          const name=block.materials?.[index]||'Body';
+          const group=block.materials?.[index]||'Body',name=group==='Accent'?'Accent1':group;
           quad(outward,Object.hasOwn(colours,name)?name:'Unknown',block.faceColors?.[index]);
         }
       }catch(error){throw Error('Block '+block.id+': '+error.message);}
     }
 
     const details=project.details??{},anchors={};
-    const headlightsOnTop=details.headMount==='top',brakesOnTop=details.brakeMount==='top';
-    const headSize=bounded(details.headSize,.52,.04,1),brakeHeight=bounded(details.brakeSize,.35,.04,1.5);
-    const roundBrake=details.brakeShape==='round',brakeWidth=roundBrake?brakeHeight:bounded(details.brakeWidth,.38,.04,1.5);
-    function lamp(host,index,name,material,isRound,width,height,position){
+    const oldHeadSize=bounded(details.headSize,.52,.04,1),oldBrakeHeight=bounded(details.brakeSize,.35,.04,1.5);
+    const head={oval:details.headShape!=='square'&&details.headShape!=='rectangle',
+      width:lampLength(details.headWidth,oldHeadSize),height:lampLength(details.headHeight,oldHeadSize),
+      position:details.headPosition,horizontalPosition:details.headHorizontalPosition};
+    const brake={oval:details.brakeShape==='round'||details.brakeShape==='oval',
+      width:lampLength(details.brakeWidth,.38),height:lampLength(details.brakeHeight,oldBrakeHeight),
+      position:details.brakePosition,horizontalPosition:details.brakeHorizontalPosition};
+    if(!Object.hasOwn(details,'brakeHeight') && details.brakeShape!=='oval'){
+      brake.width=brake.oval?oldBrakeHeight:bounded(details.brakeWidth,.38,.04,1.5);
+      // Preserve the dimensions of legacy top rectangles on their original axes.
+      if(details.brakeMount==='top' && !brake.oval)[brake.width,brake.height]=[brake.height,brake.width];
+    }
+    function lamp(host,index,side,material,{oval,width,height,position,horizontalPosition}){
       if(!host)return;
-      const {corners,n}=face(host,index),[a,b,c,d]=corners;
-      const t=Number.isFinite(position)?Math.max(0,Math.min(1,position)):.5;
-      // The ordered top face runs rear to front. On the upright faces the
-      // lower two vertices interpolate to the upper two.
-      const middle=index===4?centre([lerp(a,b,t),lerp(d,c,t)]):centre([lerp(a,d,t),lerp(b,c,t)]);
-      anchors[name]=transform(add(middle,mul(n,.03)));
+      const {corners,n}=face(host,index),middle=detailCentre(corners,index,position,horizontalPosition,side);
+      anchors[`${material}_${side}`]=transform(add(middle,mul(n,.03)));
       if(details.show===false)return;
-      const origin=add(middle,mul(n,.026)),side=unit(sub(corners[1],corners[0])),up=unit(cross(n,side));
-      const point=(x,y)=>add(origin,add(mul(side,x),mul(up,y)));
+      const origin=add(middle,mul(n,.026)),axis=unit(sub(corners[1],corners[0])),perpendicular=unit(cross(n,axis)),top=index===4;
+      const halfAlong=(top?height*sz:width*sx)/2,halfAcross=(top?width*sx:height*sy)/2;
+      const point=(x,y)=>add(origin,add(mul(axis,x*halfAlong),mul(perpendicular,y*halfAcross)));
       const lens=material+'Lens';
-      if(!isRound){
-        const w=width/2,h=height/2;
-        quad([point(-w,-h),point(w,-h),point(w,h),point(-w,h)],material,null,lens);
+      if(!oval){
+        quad([point(-1,-1),point(1,-1),point(1,1),point(-1,1)],material,null,lens);
         return;
       }
-      const radius=Math.max(.02,Math.min(width,height)/2);
-      const edge=i=>point(radius*Math.cos(i*Math.PI/8),radius*Math.sin(i*Math.PI/8));
+      const edge=i=>point(Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8));
       for(let i=0;i<16;i++)triangle(origin,edge(i),edge(i+1),material,null,lens);
     }
     for(const [col,side] of [[0,'L'],[2,'R']]){
-      lamp(blocks.get('front_1_'+col),headlightsOnTop?4:0,'Headlight_'+side,'Headlight',details.headShape!=='square',headSize,headSize,details.headPosition);
-      lamp(blocks.get('rear_0_'+col),brakesOnTop?4:1,'BrakeLight_'+side,'BrakeLight',roundBrake,brakeWidth,brakeHeight,details.brakePosition);
+      lamp(blocks.get('front_1_'+col),details.headMount==='top'?4:0,side,'Headlight',head);
+      lamp(blocks.get('rear_0_'+col),details.brakeMount==='top'?4:1,side,'BrakeLight',brake);
     }
     const grille=blocks.get('front_1_1');
     if(grille&&details.show!==false){
-      const {corners,middle,n}=face(grille,0),[a,b,,d]=corners;
-      const width=bounded(details.grilleScale,.72,.05,1),height=.48;
-      const x=mul(sub(b,a),width/2),y=mul(sub(d,a),height/2);
-      const origin=add(middle,mul(n,.028));
-      const panel=width===height?corners.map(p=>add(origin,mul(sub(p,middle),width))):
-        [[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>add(origin,add(mul(x,u),mul(y,v))));
-      if(dot(normal(...panel),n)<0)panel.splice(1,3,panel[3],panel[2],panel[1]);
-      quad(panel,'Trim');
+      const {corners,n}=face(grille,0),[a,b,c,d]=corners;
+      const width=bounded(details.grilleScale,.72,.05,1);
+      const halfHeight=(Number.isFinite(details.grilleHeight)?Math.max(.05,Math.min(1,details.grilleHeight)):.48)/2;
+      const position=Number.isFinite(details.grillePosition)?details.grillePosition:.5;
+      const t=Math.max(halfHeight,Math.min(1-halfHeight,position));
+      const left=(1-width)/2,right=1-left,bottom=t-halfHeight,top=t+halfHeight;
+      const outline=[[left,bottom],[right,bottom],[right,top],[left,top]].map(([u,v])=>lerp(lerp(a,d,v),lerp(b,c,v),u));
+      if(dot(normal(...outline),n)<0)outline.reverse();
+      for(const [p,q,r] of faceDecalTriangles(outline,corners,n,Array.isArray(grille.flippedDiagonals)&&grille.flippedDiagonals[0]===true)){
+        triangle(p,q,r,'Trim');
+      }
     }
     const parts=[];
     let triangles=0;
@@ -145,25 +233,24 @@
       parts.push({geometry,material:batch.material,tint:batch.tint??0xee88ee});
       triangles+=positions.length/9;
     }
-    return {parts,anchors,triangles,wheelLayout};
+    return {parts,anchors,triangles,wheelLayout,bounds};
   }
 
-  function instantiate(compiled,paint){
-    const group=new THREE.Group(),tailMaterials=[];
-    let bodyMaterial=null;
+  function instantiate(compiled,primary,paint){
+    const group=new THREE.Group(),tailMaterials=[],paintChannels={};
     for(const {geometry,material,tint} of compiled.parts){
-      const isPaint=material==='Body',isTail=material==='BrakeLightLens';
-      const color=isPaint?(paint??tint):tint;
-      const surface=material==='HeadlightLens'?new THREE.MeshBasicMaterial({color}):
-        new THREE.MeshLambertMaterial(isTail?{color,emissive:color,emissiveIntensity:.4}:{color});
+      const isTail=material==='BrakeLightLens';
+      const surface=material==='HeadlightLens'?new THREE.MeshBasicMaterial({color:tint}):
+        new THREE.MeshLambertMaterial(isTail?{color:tint,emissive:tint,emissiveIntensity:.4}:{color:tint});
       surface.name=material;
-      if(isPaint)bodyMaterial=surface;
+      if(material==='Body'||EXTRA_PAINT.includes(material))paintChannels[material]={material:surface,tint};
       if(isTail)tailMaterials.push(surface);
       const mesh=new THREE.Mesh(geometry,surface);
       mesh.castShadow=!isTail&&material!=='HeadlightLens';mesh.receiveShadow=mesh.castShadow;
       group.add(mesh);
     }
-    return {group,bodyMaterial,tailMaterials,anchors:compiled.anchors,wheelLayout:compiled.wheelLayout};
+    applyPaint(paintChannels,primary,paintOverrides(paint));
+    return {group,bodyMaterial:paintChannels.Body?.material??null,paintChannels,tailMaterials,anchors:compiled.anchors,wheelLayout:compiled.wheelLayout};
   }
 
   function load(base=document.baseURI){
@@ -206,5 +293,5 @@
     })();
     return loading;
   }
-  window.TrackCarBodies={load,compile,instantiate,isBodyId,get:id=>catalogue.get(id),list:()=>Array.from(catalogue.values()),isShared:geometry=>sharedGeometry.has(geometry)};
+  window.TrackCarBodies={load,compile,instantiate,isBodyId,isPaintColour,paintOverrides,applyPaint,get:id=>catalogue.get(id),list:()=>Array.from(catalogue.values()),isShared:geometry=>sharedGeometry.has(geometry)};
 })();

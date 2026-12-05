@@ -29,11 +29,19 @@
     // powered spin or the locked handbrake tyres leave marks.
     return Math.max(slide,locked,spin);
   }
-  function footprint(state,contact,intensity,time) {
-    const hit=contact.hit,n=hit.normal??{x:0,y:1,z:0},surface=hit.surface??'tarmac';
-    const rx=Math.cos(state.yaw),rz=-Math.sin(state.yaw),dot=rx*n.x+rz*n.z;
+  function visibleWheelHit(state,contact,support,layout) {
+    const [x,,z]=layout[contact.name[0]==='F'?'front':'rear'][contact.name[1]==='L'?1:0];
+    const scale=state.scale??.5;
+    // The rendered wheel centre is tyre radius minus loaded spring length.
+    // Project its tread onto the actual nearby surface at the imported axle.
+    const tread=window.TrackVehicle.mount(state,{x,y:-Math.max(.29,contact.length/scale),z});
+    return support?.(tread.x,tread.z,tread.y+.24*scale,tread.y-.24*scale,contact.hit.roadPiece);
+  }
+  function footprint(state,hit,heading,intensity,time,widthScale) {
+    const n=hit.normal??{x:0,y:1,z:0},surface=hit.surface??'tarmac';
+    const rx=Math.cos(heading),rz=-Math.sin(heading),dot=rx*n.x+rz*n.z;
     let x=rx-dot*n.x,y=-dot*n.y,z=rz-dot*n.z;
-    const length=Math.hypot(x,y,z)||1,half=.12*(state.scale??.5);
+    const length=Math.hypot(x,y,z)||1,half=.12*(state.scale??.5)*widthScale;
     x*=half/length;y*=half/length;z*=half/length;
     const p={x:hit.x+n.x*.006,y:hit.y+n.y*.006,z:hit.z+n.z*.006};
     return {p,n,surface,intensity,time,left:{x:p.x-x,y:p.y-y,z:p.z-z},right:{x:p.x+x,y:p.y+y,z:p.z+z}};
@@ -47,7 +55,7 @@
     let head=0,count=0,time=0,total=0,enabled=true,trailsByCar=new WeakMap();
     function breakTrails(state){if(state)trailsByCar.delete(state);else trailsByCar=new WeakMap();}
     function clear(){records.fill(undefined);head=count=total=0;breakTrails();options.onClear?.();}
-    function step(state,dt,support,advanceTime=true) {
+    function step(state,dt,support,advanceTime=true,wheelLayout=null) {
       if(!Number.isFinite(dt)||dt<=0)return;
       if(advanceTime){time+=dt;options.onTime?.(time);}
       if(!enabled){trailsByCar.delete(state);return;}
@@ -58,7 +66,10 @@
         present.add(contact.name);
         const intensity=slip(state,contact);
         if(intensity<.08){trails.delete(contact.name);continue;}
-        const current=footprint(state,contact,intensity,time),previous=trails.get(contact.name);
+        const hit=wheelLayout?visibleWheelHit(state,contact,support,wheelLayout):contact.hit;
+        if(!hit){trails.delete(contact.name);continue;}
+        const heading=state.yaw-(wheelLayout&&contact.name[0]==='F'?(state.steering??0):0);
+        const current=footprint(state,hit,heading,intensity,time,wheelLayout?.widthScale??1),previous=trails.get(contact.name);
         if(!previous){trails.set(contact.name,current);continue;}
         const distance=Math.hypot(current.p.x-previous.p.x,current.p.y-previous.p.y,current.p.z-previous.p.z);
         const aligned=current.n.x*previous.n.x+current.n.y*previous.n.y+current.n.z*previous.n.z;

@@ -344,7 +344,10 @@
   // A bounded, symmetric oriented-box contact; vertical separation prevents
   // cars on stacked bridges from colliding. No damage or full physics engine.
   function collide(a,b,sizeA,sizeB){
-    if(Math.abs(a.y-b.y)>(a.scale+b.scale)*.8)return false;
+    if(sizeA.collider?.custom||sizeB.collider?.custom){
+      const heightA=window.TrackVehicle.collisionHeight(a,sizeA.collider),heightB=window.TrackVehicle.collisionHeight(b,sizeB.collider);
+      if(heightA.bottom>=heightB.top||heightB.bottom>=heightA.top)return false;
+    }else if(Math.abs(a.y-b.y)>(a.scale+b.scale)*.8)return false;
     const axes=[a.yaw,b.yaw].flatMap(yaw=>[{x:Math.cos(yaw),z:-Math.sin(yaw)},{x:Math.sin(yaw),z:Math.cos(yaw)}]);
     const extent=(state,size,axis)=>{
       const c=Math.cos(state.yaw),s=Math.sin(state.yaw);

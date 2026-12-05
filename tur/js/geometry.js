@@ -490,20 +490,28 @@
   }
   // Each side feature is a closed cross-section. Closing the perimeter at
   // every along-track sample also seals the underside (no hollow curbs/walls).
-  // All track-edge features share the same full-width 0.85 m footprint.
+  // Kerbs and walls share a 0.85 m base profile.
   // A wall is a vertical extension of the kerb, never a separate narrowing object.
   const EDGE_WIDTH=window.TS2.EDGE_WIDTH;
   const KERB_HEIGHT=.12;
-  function kerbCross(p,side,depth) {
+  const KERB_BEVEL_RUN=1.5;
+  function kerbCross(p,side,depth,groundY,grade,bevel) {
     const t=depth*.5,w=EDGE_WIDTH;
-    return [
+    const toe=offsetEdge(p,side,w,t-.018);
+    const profile=[
       offsetEdge(p,side,0,-t),
       offsetEdge(p,side,0,t+.008),
-      offsetEdge(p,side,w*.30,t+.12),
-      offsetEdge(p,side,w*.70,t+.12),
-      offsetEdge(p,side,w,t-.018),
-      offsetEdge(p,side,w,-t)
+      offsetEdge(p,side,w*.30,t+KERB_HEIGHT),
+      offsetEdge(p,side,w*.70,t+KERB_HEIGHT),
+      toe
     ];
+    if(bevel){
+      // Continue the original kerb out to the grass at a 1:1.5 slope.
+      const drop=Math.max(0,toe.y-groundY)*grade;
+      profile.push(offsetEdge(p,side,w+drop*KERB_BEVEL_RUN,t-.018-drop));
+    }
+    profile.push(offsetEdge(p,side,w,-t));
+    return profile;
   }
   function capCross(m,cross,colour) {
     // A planar fan at the open ends; visible from either side of the mesh.
@@ -1027,6 +1035,9 @@
     kerbs.collisionSigns=[];walls.collisionSigns=[];kerbs.collisionOneSided=[];walls.collisionOneSided=[];
     const markCollisionSide=(buffer,side)=>{while(buffer.collisionSigns.length<buffer.triangles)buffer.collisionSigns.push(side);};
     const depth=runtime.settings.tarmacDepth;
+    const bevelWidth=(depth*.5-.018)*KERB_BEVEL_RUN;
+    // Very thick slabs keep their retaining edge instead of a wide verge.
+    const canBevel=bevelWidth>0 && bevelWidth<=EDGE_WIDTH;
     const footprints=buildRoadFootprints(runtime,options),crossings=levelCrossings(runtime),pieceIndices=new Map(runtime.pieces.map((piece,index)=>[piece,index]));
     const covered=new Set((window.TrackTerrain?.coverPlans(runtime)??[]).map(item=>runtime.pieces[item.index]));
     const belowCover=clip=>(a,b,c,colour,oneSided,emit)=>{
@@ -1052,7 +1063,8 @@
         const length=Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
         const style=modeFor(piece,a,b,options);
         const edgeStyle=styleFor(piece,b);
-        if(length>.00001)segments.push({piece,a,b,style,length,travel,edgeMode:edgeStyle?.mode??'auto',stone:edgeStyle?.crown==='stone',groundFence:edgeStyle?.groundLevel===true});
+        const gradeKerb=canBevel && style==='kerb' && [a,b].every(p=>[-1,1].every(side=>Math.abs(edgeAt(p,side).y-options.groundY)<1e-6));
+        if(length>.00001)segments.push({piece,a,b,style,length,travel,gradeKerb,edgeMode:edgeStyle?.mode??'auto',stone:edgeStyle?.crown==='stone',groundFence:edgeStyle?.groundLevel===true});
         travel+=length;
       }
     }
@@ -1060,7 +1072,7 @@
       Math.hypot(left.b.x-right.a.x,left.b.y-right.a.y,left.b.z-right.a.z)<.001;
     // Different fence variants meet seamlessly at ground height. Below it,
     // they need separate end caps and posts at their change in height.
-    const sameRun=(left,right)=>left.style===right.style && (left.style!=='fence' || left.groundFence===right.groundFence ||
+    const sameRun=(left,right)=>left.style===right.style && left.gradeKerb===right.gradeKerb && (left.style!=='fence' || left.groundFence===right.groundFence ||
       [-1,1].every(side=>edgeAt(left.b,side).y>=options.groundY-1e-8));
     const closes=runtime.autoClose && connected(segments.at(-1),segments[0]);
     // Pattern phase follows the same cumulative distances as the striped
@@ -1085,12 +1097,18 @@
         const before=segments[runStart-1]??(closes?segments.at(-1):null),after=segments[i+1]??(closes?segments[0]:null);
         const hardStart=before?.style==='fence' && connected(before,segments[runStart]);
         const hardEnd=after?.style==='fence' && connected(segments[i],after);
+        const gradeStart=connected(before,segments[runStart]) && !before.gradeKerb?startDistance:-Infinity;
+        const gradeEnd=connected(segments[i],after) && !after.gradeKerb?startDistance+total:Infinity;
         for(let j=runStart;j<=i;j++) {
           segments[j].runStart=startDistance;
           segments[j].runLength=total;
           segments[j].isRunStart=j===runStart;
           segments[j].isRunEnd=j===i;
           segments[j].wallHardStart=hardStart;segments[j].wallHardEnd=hardEnd;
+          if(segments[j].gradeKerb){
+            segments[j].kerbGradeStart=gradeStart;
+            segments[j].kerbGradeEnd=gradeEnd;
+          }
         }
       }
     }
@@ -1181,12 +1199,15 @@
       const steps=Math.max(1,Math.ceil(length/.35)); // consistent sampling across kerb/wall transitions
       const hasPrevious=contiguous(segments[i-1],segment);
       const hasNext=contiguous(segment,segments[i+1]);
+      // Match the original base where the kerb joins a wall, fence or slope.
+      const gradeAt=distance=>segment.gradeKerb?smoothstep(Math.min(distance-segment.kerbGradeStart,segment.kerbGradeEnd-distance)/EDGE_WIDTH):0;
       for(let j=0;j<steps;j++) {
         const p=interpolate(a,b,j/steps,piece.matchRoadEdges),q=interpolate(a,b,(j+1)/steps,piece.matchRoadEdges);
         const dist0=segment.travel+length*j/steps;
         const dist1=segment.travel+length*(j+1)/steps;
         const stripe=Math.floor((dist0+dist1)*.5/stripeLen)%2===0;
         const striped=explicitStripe(piece) ?? piece.isCurve;
+        const grade0=gradeAt(dist0),grade1=gradeAt(dist1);
         for(const side of [-1,1]) {
           const clip=crossingClipper(footprints,p,q,side,depth,C.wallFace,()=>bridgeClips++);
           if(clip){clip.openStart=j===0 && !hasPrevious;clip.openEnd=j===steps-1 && !hasNext;}
@@ -1195,12 +1216,12 @@
           if(kerbs.visual)kerbs.visual.clipTriangle=groundClip;if(walls.visual)walls.visual.clipTriangle=groundClip;
           // ALWAYS generate the full kerb on each side, even below a wall.
           // This removes the abrupt cut ends at a wall/kerb transition.
-          const base0=kerbCross(p,side,depth),base1=kerbCross(q,side,depth);
+          const bevel=grade0>0 || grade1>0;
+          const base0=kerbCross(p,side,depth,options.groundY,grade0,bevel),base1=kerbCross(q,side,depth,options.groundY,grade1,bevel);
           for(let k=0;k<base0.length;k++) {
             const next=(k+1)%base0.length;
-            // The outer kerb face reaches the underside of the slab. Keep it
-            // the same grey as the wall/support instead of a dark slab stripe.
-            const colour=k>=1 && k<=3 ? (striped?(stripe?C.kerbRed:C.kerbWhite):C.kerbGrey) : k===4?C.wallOuter:C.kerbSide;
+            // The outside bevel and slab edge share the wall's grey finish.
+            const colour=k>=1 && k<=3 ? (striped?(stripe?C.kerbRed:C.kerbWhite):C.kerbGrey) : k>=4 && k<base0.length-1?C.wallOuter:C.kerbSide;
             if(k>=1 && k<=3 && style==='kerb')crownQuad(kerbs,base0[k],base0[next],base1[k],base1[next],colour,segment,dist0,dist1,stripeLen,.028,.028,k);
             else kerbs.quad(base0[k],base0[next],base1[k],base1[next],colour);
           }

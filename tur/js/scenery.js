@@ -1015,8 +1015,14 @@
         const p=window.TrackRace.at(piece,fraction),dir=basis(p.yaw);
         for(const side of [sites.length%2?1:-1,sites.length%2?-1:1]){
           const edge=window.TS2.roadPoint(p,side);if(edge.y>ground+.6)continue;
-          const x=edge.x+dir.lx*side*(window.TS2.EDGE_WIDTH+.35),z=edge.z+dir.lz*side*(window.TS2.EDGE_WIDTH+.35),site={x,z,hx:.25,hz:.25,...dir};
-          if(sites.some(s=>Math.hypot(s.x-x,s.z-z)<8) || obstructed(site) || intersectsRoad(site,segments,candidate.index) || !onGround(site,terrain.bounds) || !groundUnder(site))continue;
+          const setback=window.TS2.EDGE_WIDTH+.35;
+          // If the kerb bevel reaches this footprint, place the lamp on the grass beyond it.
+          const site=[setback,setback+window.TS2.EDGE_WIDTH].map(distance=>({
+            x:edge.x+dir.lx*side*distance,z:edge.z+dir.lz*side*distance,hx:.25,hz:.25,...dir
+          })).find(groundUnder);
+          if(!site)continue;
+          const {x,z}=site;
+          if(sites.some(s=>Math.hypot(s.x-x,s.z-z)<8) || obstructed(site) || intersectsRoad(site,segments,candidate.index) || !onGround(site,terrain.bounds))continue;
           const y=ground,head={x:x-dir.lx*side*1.15,y:y+3.5,z:z-dir.lz*side*1.15};
           sites.push({...site,y,side,index:candidate.index});fixtures.push({...head,tx:head.x-dir.lx*side*1.5,ty:p.y+.15,tz:head.z-dir.lz*side*1.5,kind:'post'});placed=true;break;
         }

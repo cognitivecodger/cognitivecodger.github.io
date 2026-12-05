@@ -44,9 +44,9 @@
       const name=identity?.name??item.name;
       if(names.has(name))throw Error('Duplicate championship finisher.');
       names.add(name);if(item.player)players++;
-      const {body,colour}=item.appearance??{};
+      const {body,colour,paint}=item.appearance??{},colours=window.TrackCarBodies.paintOverrides(paint);
       const appearance=(Object.hasOwn(window.TrackDrive.CAR_BODIES,body)||window.TrackCarBodies.isBodyId(body))
-        && Number.isInteger(colour)&&colour>=0&&colour<=0xffffff?{body,colour}:null;
+        && window.TrackCarBodies.isPaintColour(colour)?{body,colour,...(Object.keys(colours).length?{paint:colours}:{})}:null;
       return {name,rank:item.rank,time:item.time,player:!!item.player,...(identity?{driverId:identity.id}:{}),...(appearance?{appearance}:{})};
     });
     if(players!==1 || !finishers.some(item=>item.player && item.name==='You'))throw Error('Championship result has no player.');

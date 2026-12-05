@@ -35,9 +35,20 @@
   }
   // Shared by the race and garage so both views always use the same model.
   const CAR_BODIES=Object.freeze({basic:'Basic car',wedge:'Wedge GT',compact:'Compact hatch'});
-  const bodyOptions=()=>[...Object.entries(CAR_BODIES),...TrackCarBodies.list().map(entry=>[entry.id,entry.label])];
-  const carBody=value=>Object.hasOwn(CAR_BODIES,value)||TrackCarBodies.get(value)?value:'basic';
-  const bodyLabel=value=>TrackCarBodies.get(value)?.label??CAR_BODIES[carBody(value)];
+  const bodyOptions=()=>TrackCarBodies.list().map(entry=>[entry.id,entry.label]);
+  const defaultBody=()=>TrackCarBodies.list()[0]?.id??'basic';
+  const carBody=value=>{
+    if(TrackCarBodies.get(value) || Object.hasOwn(CAR_BODIES,value))return value;
+    return TrackCarBodies.isBodyId(value)?'basic':defaultBody();
+  };
+  const bodyLabel=value=>TrackCarBodies.get(carBody(value))?.label??'Fallback body';
+  const stockSecondaryTint=style=>style==='compact'?0x9facb3:null;
+  function paintDefault(style,channel,primary){
+    style=carBody(style);
+    const entry=TrackCarBodies.get(style);
+    if(entry)return entry.compiled.parts.find(part=>part.material===channel)?.tint??null;
+    return (channel==='Secondary'?stockSecondaryTint(style):null)??primary;
+  }
   const alternatePaints=[0x3543a5,0x8d4f28,0xe1d52d,0x8bafcf,0x333741,0x8ed232];
   const paintClashDistance=60;
   function paintDistance(a,b){
@@ -71,6 +82,9 @@
   }
   function createBuiltInBody(group,colour,style){
     const body=new THREE.MeshLambertMaterial({color:colour}),glass=new THREE.MeshLambertMaterial({color:0x244753}),dark=new THREE.MeshLambertMaterial({color:0x18222b}),metal=new THREE.MeshLambertMaterial({color:0x9facb3});
+    const secondaryTint=stockSecondaryTint(style);
+    const secondary=new THREE.MeshLambertMaterial({color:secondaryTint??colour});
+    const accent1=new THREE.MeshLambertMaterial({color:colour}),accent2=new THREE.MeshLambertMaterial({color:colour});
     const lamp=new THREE.MeshBasicMaterial({color:0xffe8a0}),tail=new THREE.MeshLambertMaterial({color:0x901a16,emissive:0xe01912,emissiveIntensity:.4});
     const box=(w,h,d,x,y,z,material)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh;};
     // A low-poly tapered prism: front is positive Z, shared with the lights and wheels.
@@ -84,18 +98,18 @@
     if(style==='wedge'){
       tapered(.86,.80,-.19,.23,-1.73,1.73,-1.68,1.57,body,.06);
       tapered(.68,.49,.20,.62,-.96,.72,-.63,.12,glass);
-      box(1.02,.07,.66,0,.64,-.25,body);
+      box(1.02,.07,.66,0,.64,-.25,secondary);
       box(1.47,.07,.21,0,.24,-1.44,dark);
       for(const x of [-.68,.68])box(.14,.20,.45,x,.15,-1.35,body);
       for(const x of [-.86,.86])box(.035,.14,.65,x,.03,-.79,dark);
     }else if(style==='compact'){
       box(1.65,.49,3.36,0,.04,0,body);
       tapered(.70,.61,.28,.87,-1.22,.84,-1.02,.51,glass);
-      box(1.25,.09,1.60,0,.89,-.25,metal);
+      box(1.25,.09,1.60,0,.89,-.25,secondary);
       box(1.38,.15,.18,0,.31,1.51,body);
       box(.78,.12,.08,0,.05,1.77,dark);
     }else{
-      box(1.72,.4,3.5,0,.01,0,body);box(1.34,.5,1.45,0,.43,-.15,glass);box(1.45,.09,1.4,0,.72,-.15,body);
+      box(1.72,.4,3.5,0,.01,0,body);box(1.34,.5,1.45,0,.43,-.15,glass);box(1.45,.09,1.4,0,.72,-.15,secondary);
     }
     box(1.66,.13,.12,0,-.06,1.78,metal);box(1.66,.13,.12,0,-.06,-1.78,dark);
     for(const x of [-.55,.55]){
@@ -104,24 +118,31 @@
       }else box(.32,.12,.08,x,.08,1.79,lamp);
       box(.3,.11,.08,x,.08,-1.79,tail);
     }
-    return {bodyMaterial:body,tailMaterials:[tail],wheelMaterials:[dark,metal]};
+    const fascia=[-1,1].map(sign=>box(.94,.065,.025,0,-.045,sign*1.85,accent1));
+    const sillOffset={basic:.862,wedge:.851,compact:.827}[style];
+    const sills=[-1,1].map(sign=>box(.025,.065,1.1,sign*sillOffset,-.095,0,accent2));
+    const paintChannels={Body:{material:body},Secondary:{material:secondary,tint:secondaryTint},
+      Accent1:{material:accent1,optional:fascia},Accent2:{material:accent2,optional:sills}};
+    return {bodyMaterial:body,paintChannels,tailMaterials:[tail],wheelMaterials:[dark,metal]};
   }
-  function createCarModel(colour=0xec963f,style='basic') {
+  function createCarModel(colour=0xec963f,style,paint) {
     const wheels=[],group=new THREE.Group(),body=carBody(style),entry=TrackCarBodies.get(body);group.name='Test car';
-    group.appearance={body,colour};
-    const visual=entry?TrackCarBodies.instantiate(entry.compiled,colour):createBuiltInBody(group,colour,body);
+    const colours=TrackCarBodies.paintOverrides(paint);
+    group.appearance={body,colour,...(Object.keys(colours).length?{paint:colours}:{})};
+    const visual=entry?TrackCarBodies.instantiate(entry.compiled,colour,colours):createBuiltInBody(group,colour,body);
+    if(!entry)TrackCarBodies.applyPaint(visual.paintChannels,colour,colours);
     if(entry)group.add(visual.group);
     const [dark,metal]=visual.wheelMaterials??[new THREE.MeshLambertMaterial({color:0x18222b}),new THREE.MeshLambertMaterial({color:0x9facb3})];
-    const stockRadius=.29,tyreRadius=visual.wheelLayout?.radius??stockRadius;
+    const stockRadius=.29,tyreRadius=visual.wheelLayout?.radius??stockRadius,widthScale=visual.wheelLayout?.widthScale??1;
     for(const corner of TrackVehicle.CORNERS) {
       const front=corner.z>0,side=corner.x>0?1:0,axle=visual.wheelLayout?.[front?'front':'rear'];
       const pivot=new THREE.Group(),spin=new THREE.Group();pivot.position.set(...(axle?.[side]??[corner.x,-.36,corner.z]));pivot.add(spin);group.add(pivot);
       for(const [radius,width,material] of [[tyreRadius,.24,dark],[.15*tyreRadius/stockRadius,.25,metal]]){
-        const wheel=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,width,12),material);wheel.rotation.z=Math.PI/2;wheel.castShadow=true;spin.add(wheel);
+        const wheel=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,width*widthScale,12),material);wheel.rotation.z=Math.PI/2;wheel.castShadow=true;spin.add(wheel);
       }
       wheels.push({pivot,spin,front,radiusOffset:tyreRadius-stockRadius});
     }
-    group.rotation.order='YXZ';return {group,wheels,bodyMaterial:visual.bodyMaterial,tailMaterials:visual.tailMaterials,anchors:visual.anchors};
+    group.rotation.order='YXZ';return {group,wheels,bodyMaterial:visual.bodyMaterial,paintChannels:visual.paintChannels,tailMaterials:visual.tailMaterials,anchors:visual.anchors};
   }
   const carImages=new Map();
   let thumbnailStudio;
@@ -143,11 +164,12 @@
   }
   function carThumbnail(appearance){
     if(!appearance || carBody(appearance.body)!==appearance.body)return null;
-    const {body,colour}=appearance,key=`${body}|${colour}`;
+    const {body,colour,paint}=appearance,colours=TrackCarBodies.paintOverrides(paint);
+    const key=JSON.stringify([body,colour,colours]);
     if(carImages.has(key))return carImages.get(key);
     if(thumbnailStudio===undefined)thumbnailStudio=createThumbnailStudio();
     if(!thumbnailStudio)return null;
-    const {canvas,renderer,scene,camera}=thumbnailStudio,model=createCarModel(colour,body);
+    const {canvas,renderer,scene,camera}=thumbnailStudio,model=createCarModel(colour,body,colours);
     let url;
     try{
       scene.add(model.group);renderer.render(scene,camera);
@@ -201,7 +223,7 @@
     $('quickTouchControls').addEventListener('click',toggleTouchMode);syncTouchMode();
     let smoothHeight=null,smoothAim=null,smoothLead=0,savedCamera=null,padIndex=null,padArmed=false,padButtons=[],focused=true;
     let controllerEnabled=true,controllerRate=60;
-    let vehicleBuild=TrackVehicle.resolveBuild(),vehicleColour=0xec963f,vehicleBody='basic';
+    let vehicleBuild=TrackVehicle.resolveBuild(),vehicleColour=0xec963f,vehicleBody=null,vehiclePaint={};
     let soundEnabled=true,soundVolume=.35,tyresEnabled=true,tyreVolume=.65,rivalsSoundEnabled=true,checkpointSound='speech';
     try{const preference=JSON.parse(window.localStorage.getItem('trackshift.engineAudio.v1'));if(preference?.version===1){soundEnabled=preference.enabled!==false;if(Number.isFinite(preference.volume))soundVolume=clamp(preference.volume,0,1);tyresEnabled=preference.tyres!==false;if(Number.isFinite(preference.tyreVolume))tyreVolume=clamp(preference.tyreVolume,0,1);rivalsSoundEnabled=preference.rivals!==false;checkpointSound=preference.checkpoint==='beep'?'beep':'speech';}}catch(error){}
     const engineSound=TrackAudio.create({enabled:soundEnabled,tyresEnabled,rivalsEnabled:rivalsSoundEnabled,checkpointMode:checkpointSound,onStatus:value=>{for(const prefix of ['editor','drive'])$(prefix+'EngineSoundStatus').textContent=value;}});engineSound.setVolume(soundVolume);engineSound.setTyreVolume(tyreVolume);
@@ -214,8 +236,8 @@
       return navigator.getGamepads();
     },controllerRate);
     const dispose=disposeVisual;
-    function makeCar(colour=vehicleColour,style=vehicleBody) {
-      const model=createCarModel(colour,style);
+    function makeCar(colour=vehicleColour,style=vehicleBody,paint) {
+      const model=createCarModel(colour,style,paint);
       if(model.anchors)model.group.brakeLenses=model.tailMaterials;
       if(host.nightRace?.()){
         // Place lights at each lamp; they follow the chassis over slopes and
@@ -231,16 +253,19 @@
       }
       return model;
     }
-    function makeRivalModels(opponents,playerColour=null){
-      assignRivalPaints(opponents,playerColour);
-      const bodies=bodyOptions().map(([id])=>id);
+    function chooseRivalBodies(count){
+      const custom=bodyOptions().map(([id])=>id),bodies=custom.length?custom:Object.keys(CAR_BODIES);
       const available=[];
-      return opponents.map(opponent=>{
+      return Array.from({length:count},()=>{
         if(!available.length)available.push(...bodies);
         const index=Math.floor(Math.random()*available.length);
         const [body]=available.splice(index,1);
-        return makeCar(opponent.colour,body);
+        return body;
       });
+    }
+    function makeRivalModels(opponents,playerColour=null){
+      assignRivalPaints(opponents,playerColour);
+      return opponents.map(opponent=>makeCar(opponent.colour,opponent.body));
     }
     function makeProbes() {
       const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(24),3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(24),3));
@@ -625,8 +650,10 @@
     }
     function simulation(world,runtime,position,scale,trial,build=vehicleBuild) {
       const discontinuity=state=>tyreMarks.breakTrails(state);
+      // The body supplies visual wheel guides. Race physics uses the standard chassis.
+      const model=TrackCarBodies.get(car?.appearance.body??carBody(vehicleBody))?.compiled;
       return TrackVehicle.create(world,runtime,position.index,{scale,build:build.selection,upgrades:host.championshipRace?.()?host.championshipUpgrades?.():null,direction:trial.course.direction,spawnFraction:position.fraction,spawnPose:position.pose,allowSurfaceRejoin:true,
-        onStep:(previous,state,dt)=>{trial.step(previous,state,dt);if(soloTimed && humanRecording)humanRecording.step(state,lastPlayerInput,trial.state,dt);boostContact(previous,state);tyreMarks.step(state,dt,world.support);},
+        onStep:(previous,state,dt)=>{trial.step(previous,state,dt);if(soloTimed && humanRecording)humanRecording.step(state,lastPlayerInput,trial.state,dt);boostContact(previous,state);tyreMarks.step(state,dt,world.support,true,model?.wheelLayout);},
         onReset:state=>{trial.reset();discontinuity(state);},onRecover:(state,info)=>{trial.recover(info);humanRecording?.recover();discontinuity(state);}});
     }
     function initLapRecording(){
@@ -648,8 +675,10 @@
       const grid=TrackRace.startingGrid(runtime,course,scale,spectator?count:Math.max(playerSlot,count+1));
       const positions=(spectator?grid:grid.filter(position=>position.slot!==playerSlot)).slice(0,count);
       if(positions.length!==count)throw Error('There is not enough room on the starting grid for all cars.');
+      const bodies=setup.bodies??chooseRivalBodies(count);
       const level=TrackAI.DIFFICULTIES[difficulty]?difficulty:'normal',profile=TrackRacingAI.raceProfile(level,runtime),navigators=new Map();
       const opponents=positions.map((_,index)=>{
+        const body=bodies[index],model=TrackCarBodies.get(body)?.compiled;
         const position=positions[gridOrder?.[index]??index],identityIndex=roster?.[index]??index,identity=TrackRacingAI.DRIVERS[identityIndex];
         const build=equipment?.length?equipment[index%equipment.length]:workshopField?{...TrackVehicle.resolveBuild('balanced').selection,engine:workshopEngines[index]}:matchedBuild;
         const key=JSON.stringify(build);
@@ -658,7 +687,7 @@
         const trial=TrackRace.create(course);let driver=null,entry=null;
         const opponent=TrackVehicle.create(world,runtime,position.index,{scale,build:nav.build,upgrades,direction:course.direction,
           spawnFraction:position.fraction,spawnPose:position.pose,
-          onStep:(previous,state,dt)=>{trial.step(previous,state,dt);boostContact(previous,state);tyreMarks.step(state,dt,world.support,spectator && index===0);},
+          onStep:(previous,state,dt)=>{trial.step(previous,state,dt);boostContact(previous,state);tyreMarks.step(state,dt,world.support,spectator && index===0,model?.wheelLayout);},
           onReset:state=>{trial.reset();tyreMarks.breakTrails(state);driver?.reset(state);},onRecover:(state,info)=>{
             trial.recover(info);tyreMarks.breakTrails(state);driver?.reset(state);
             if(entry && !entry.recovering)recordRecovery(entry,{time:rival?.elapsed??0,reason:'automatic fall recovery',to:entry.sim.recoverySection,earlier:false});
@@ -668,10 +697,10 @@
         driver=TrackRacingAI.createDriver(nav,identityIndex,opponent.state,opponent.size,{runtime,world,parameters:parameters??profile.parameters,trafficPreference:{...trait,seed:identityIndex+1}});
         driver.setPersonality(saved?.settings??profile.personality);
         entry={sim:opponent,trial,nav,driver,identity,identityIndex,profile,personality:saved?.profile??{id:`default:${traits.findIndex(item=>item.id===trait.id)}`,name:trait.name,modified:!!saved},
-          slot:position.slot,name:identity.name,colour:identity.colour,done:false,finishRank:null,stuck:0,stuckDemand:0,stuckAnchor:null,lastThrottle:0,offRoute:0,lastRecovery:null,recoveryEvents:[],samples:[],recovering:false,controllerTimes:{},controllerTransitions:[],controllerSwitches:0,lastControllerKey:null};
+          slot:position.slot,name:identity.name,body,colour:identity.colour,done:false,finishRank:null,stuck:0,stuckDemand:0,stuckAnchor:null,lastThrottle:0,offRoute:0,lastRecovery:null,recoveryEvents:[],samples:[],recovering:false,controllerTimes:{},controllerTransitions:[],controllerSwitches:0,lastControllerKey:null};
         return entry;
       });
-      return {opponents,spectator,difficulty:level,setup,laps:[1,3,5].includes(Number(laps))?Number(laps):3,
+      return {opponents,spectator,difficulty:level,setup:{...setup,bodies},laps:[1,3,5].includes(Number(laps))?Number(laps):3,
         winner:null,winnerName:null,playerDone:false,playerFinishRank:null,playerFinishTime:null,complete:false,finishers:[],elapsed:0,contacts:0,countdown:3,accumulator:0,nextDiagnosticSample:0,
         // Existing single-rival integrations can still inspect the first car.
         get sim(){return this.opponents[0].sim;},get trial(){return this.opponents[0].trial;},
@@ -1060,7 +1089,7 @@
         for(let i=0;i<field.length;i++)for(let j=i+1;j<field.length;j++){
           const a=field[i],b=field[j],sa=a.sim.state,sb=b.sim.state;
           const reach=(Math.hypot(a.sim.size.length,a.sim.size.width)+Math.hypot(b.sim.size.length,b.sim.size.width))*.5;
-          if(Math.abs(sa.x-sb.x)>reach || Math.abs(sa.z-sb.z)>reach || Math.abs(sa.y-sb.y)>(sa.scale+sb.scale)*.8)continue;
+          if(Math.abs(sa.x-sb.x)>reach || Math.abs(sa.z-sb.z)>reach)continue;
           const beforeA={x:sa.x,y:sa.y,z:sa.z},beforeB={x:sb.x,y:sb.y,z:sb.z};
           if(TrackAI.collide(sa,sb,a.sim.size,b.sim.size)){
             rival.contacts++;
@@ -1143,7 +1172,7 @@
         const next=simulation(TrackVehicle.makeWorld(track.buffers),track.runtime,spawn,carScale,nextRace);
         const nextRival=versus?prepareRival(next.world,track.runtime,nextRace.course,carScale,slot,laps,difficulty,opponentCount,aiSetup):null;
         if(versus)nextRace.reset('Ready at the starting grid.');
-        const nextCar=makeCar(),nextProbes=makeProbes();
+        const nextCar=makeCar(vehicleColour,vehicleBody,vehiclePaint),nextProbes=makeProbes();
         const rivalModels=nextRival?makeRivalModels(nextRival.opponents,nextCar.group.appearance.colour):[];
         sim=next;race=nextRace;spawnPosition=spawn;car=nextCar.group;wheelViews=nextCar.wheels;probes=nextProbes;car.scale.set(carScale,carScale,carScale);
         rival=nextRival;syncGrid();syncDiagnostics();
@@ -1190,7 +1219,7 @@
         const playerRace=joinPlayer?createPlayerTrial(course):null,spawn=joinPlayer?TrackRace.spawn(track.runtime,course,carScale,slot):null;
         const playerSim=joinPlayer?simulation(world,track.runtime,spawn,carScale,playerRace):null;
         host.setDirection?.(nextDirection);
-        playerModel=joinPlayer?makeCar():null;
+        playerModel=joinPlayer?makeCar(vehicleColour,vehicleBody,vehiclePaint):null;
         models=makeRivalModels(next.opponents,playerModel?.group.appearance.colour??null);nextProbes=makeProbes();
         next.opponents.forEach((opponent,index)=>{opponent.car=models[index].group;opponent.wheels=models[index].wheels;opponent.car.name=opponent.name;opponent.car.scale.set(carScale,carScale,carScale);host.scene.add(opponent.car);});
         workshopPrevious={camera:setup(),preset:$('drivePreset').value,diagnostics:$('aiDiagnostics').open,watch:$('aiDiagnosticWatch').checked,guide:$('aiDiagnosticGuide').checked,cornerGuide:$('aiDiagnosticCornerGuide').checked,brakingGuide:$('aiDiagnosticBrakingGuide').checked};
@@ -1390,9 +1419,10 @@
     window.addEventListener('resize',resize);
     try {savedCamera=validSetup(JSON.parse(window.localStorage.getItem('trackshift.camera.v1')));}catch(error){}
     $('savedCameraOption').disabled=!savedCamera;syncSize();syncBuild();syncSound();syncGrid();syncDirection();syncTuning();syncController();changeZoom(Number($('driveZoom').value)||100);
-    function setColour(colour){if(active || !Number.isInteger(colour) || colour<0 || colour>0xffffff)return false;vehicleColour=colour;return true;}
-    function setBody(style,restore=false){if(active||!(Object.hasOwn(CAR_BODIES,style)||TrackCarBodies.get(style)||(restore&&TrackCarBodies.isBodyId(style))))return false;vehicleBody=style;return true;}
-    return {start,startWorkshop,stop,update,reset,recover,restartRace,setRaceDirection:changeDirection,setBuild:changeBuild,setColour,setBody,clearMarks:tyreMarks.clear,get colour(){return vehicleColour;},get body(){return vehicleBody;},get tyreMarks(){return tyreMarks.pool;},zoom:delta=>changeZoom(zoomValue()*100*Math.exp(-delta*.001)),get active(){return active;},get workshop(){return workshop;},get camera(){return driveCamera;},get state(){return sim?.state;},get raceState(){return race?.state;},get rival(){return rival;},get opponents(){return rival?.opponents??[];},get gridPosition(){return active?spawnPosition.slot??null:null;},get direction(){return raceDirection;},get build(){return vehicleBuild;}};
+    function setColour(colour){if(active||!TrackCarBodies.isPaintColour(colour))return false;vehicleColour=colour;return true;}
+    function setPaint(paint){if(active)return false;vehiclePaint=TrackCarBodies.paintOverrides(paint);return true;}
+    function setBody(style,restore=false){if(active||!(TrackCarBodies.get(style)||(restore&&(style===null||TrackCarBodies.isBodyId(style)))))return false;vehicleBody=style;return true;}
+    return {start,startWorkshop,stop,update,reset,recover,restartRace,setRaceDirection:changeDirection,setBuild:changeBuild,setColour,setPaint,setBody,clearMarks:tyreMarks.clear,get colour(){return vehicleColour;},get paint(){return {...vehiclePaint};},get body(){return vehicleBody??defaultBody();},get tyreMarks(){return tyreMarks.pool;},zoom:delta=>changeZoom(zoomValue()*100*Math.exp(-delta*.001)),get active(){return active;},get workshop(){return workshop;},get camera(){return driveCamera;},get state(){return sim?.state;},get raceState(){return race?.state;},get rival(){return rival;},get opponents(){return rival?.opponents??[];},get gridPosition(){return active?spawnPosition.slot??null:null;},get direction(){return raceDirection;},get build(){return vehicleBuild;}};
   }
-  window.TrackDrive={VIEWS,CAR_BODIES,bodyOptions,bodyLabel,carBody,disposeVisual,cameraFrame,defaultTuning,gamepadInput,createCarModel,carThumbnailImage,create};
+  window.TrackDrive={VIEWS,CAR_BODIES,bodyOptions,bodyLabel,carBody,paintDefault,disposeVisual,cameraFrame,defaultTuning,gamepadInput,createCarModel,carThumbnailImage,create};
 })();

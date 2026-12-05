@@ -728,7 +728,7 @@
       if(temporary)message('Temporary race markers are in use for this test. The track code is unchanged.');
     }catch(error){restoreEditorAITest();$('editorAIStatus').textContent=error.message;message('Could not start AI test: '+error.message,true);}
   });
-  garage=TrackGarage.create({build:()=>drive.build,colour:()=>drive.colour,body:()=>drive.body,setBuild:value=>drive.setBuild(value),setColour:value=>drive.setColour(value),setBody:(value,restore)=>drive.setBody(value,restore),back:()=>showMenu(garageReturnPage),testDrive:()=>showMenu('race')});
+  garage=TrackGarage.create({build:()=>drive.build,colour:()=>drive.colour,paint:()=>drive.paint,body:()=>drive.body,setBuild:value=>drive.setBuild(value),setColour:value=>drive.setColour(value),setPaint:value=>drive.setPaint(value),setBody:(value,restore)=>drive.setBody(value,restore),back:()=>showMenu(garageReturnPage),testDrive:()=>showMenu('race')});
   const raycaster=new THREE.Raycaster();
   function pickSection(event) {
     if(drive.active || $('editorPanel').hidden || document.body.classList.contains('menu-mode'))return;

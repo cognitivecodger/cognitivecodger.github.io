@@ -76,16 +76,24 @@
     return Object.freeze({...components,preset,label:preset?.label??'Custom',selection:Object.freeze(parts)});
   }
   function tyreResponse(tyres,surface='tarmac') {return tyres.surfaces[surface==='road'||surface==='asphalt'?'tarmac':surface]??NEUTRAL_TYRES;}
-  function dimensions(scale=1,suspension='standard') {
+  const stockBounds={min:[-CONFIG.halfWidth,-.17,-CONFIG.halfLength],max:[CONFIG.halfWidth,.72,CONFIG.halfLength]};
+  function dimensions(scale=1,suspension='standard',bounds) {
     if(!Number.isFinite(scale) || scale<.5 || scale>1.5)throw Error('Car size must be between 50% and 150%.');
     const springs=SUSPENSIONS.find(p=>p.id===suspension);if(!springs)throw Error('Choose a valid suspension.');
-    return Object.freeze({scale,width:CONFIG.halfWidth*2*scale,length:CONFIG.halfLength*2*scale,
+    const {min,max}=bounds??stockBounds,centre={},half={};
+    for(const [i,axis] of ['x','y','z'].entries()){
+      centre[axis]=(min[i]+max[i])*.5*scale;half[axis]=(max[i]-min[i])*.5*scale;
+    }
+    const radius=Math.hypot(...min.map((low,i)=>Math.max(Math.abs(low),Math.abs(max[i]))))*scale+.06;
+    const collider={centre,half,radius,custom:!!bounds};
+    return Object.freeze({scale,width:half.x*2,length:half.z*2,collider,
       restLength:springs.restLength*scale,travel:springs.travel*scale,maxLength:(springs.restLength+springs.travel)*scale,wheelRadius:.29*scale,
       stiffness:CONFIG.stiffness*springs.stiffness/scale,damping:CONFIG.damping*springs.damping/Math.sqrt(scale)});
   }
   function mount(state,corner) {
     const cy=Math.cos(state.yaw),sy=Math.sin(state.yaw),cp=Math.cos(state.pitch),sp=Math.sin(state.pitch),cr=Math.cos(state.roll),sr=Math.sin(state.roll);
-    const scale=state.scale??1,x=corner.x*cr*scale,y=(corner.x*sr*cp+corner.z*sp)*scale,z=(corner.z*cp-corner.x*sr*sp)*scale;
+    const scale=state.scale??1,localY=corner.y??0,rolledY=corner.x*sr+localY*cr;
+    const x=(corner.x*cr-localY*sr)*scale,y=(rolledY*cp+corner.z*sp)*scale,z=(corner.z*cp-rolledY*sp)*scale;
     return {x:state.x+x*cy+z*sy,y:state.y+y,z:state.z-x*sy+z*cy};
   }
   function wheelMotion(state,contact) {
@@ -173,26 +181,33 @@
   }
   const axes=(state,wall)=>[{x:Math.cos(state.yaw),z:-Math.sin(state.yaw)},{x:Math.sin(state.yaw),z:Math.cos(state.yaw)},
     {x:wall.tx,z:wall.tz},{x:-wall.tz,z:wall.tx}];
-  function bodyShape(state) {
-    const c=Math.cos(state.yaw),s=Math.sin(state.yaw),cp=Math.cos(state.pitch),sp=Math.sin(state.pitch),cr=Math.cos(state.roll),sr=Math.sin(state.roll),scale=state.scale??1;
+  function bodyShape(state,{centre,half}) {
+    const c=Math.cos(state.yaw),s=Math.sin(state.yaw),cp=Math.cos(state.pitch??0),sp=Math.sin(state.pitch??0),cr=Math.cos(state.roll??0),sr=Math.sin(state.roll??0);
     const x={x:cr*c-sr*sp*s,y:sr*cp,z:-cr*s-sr*sp*c},y={x:-sr*c-cr*sp*s,y:cr*cp,z:sr*s-cr*sp*c},z={x:cp*s,y:sp,z:cp*c};
-    return {x,y,z,scale,offset:{x:y.x*.275*scale,z:y.z*.275*scale}};
+    const offset={};
+    for(const axis of ['x','y','z'])offset[axis]=x[axis]*centre.x+y[axis]*centre.y+z[axis]*centre.z;
+    return {x,y,z,half,offset,height:Math.abs(x.y)*half.x+Math.abs(y.y)*half.y+Math.abs(z.y)*half.z};
+  }
+  function collisionHeight(state,collider) {
+    const {offset,height}=bodyShape(state,collider),middle=state.y+offset.y;
+    return {bottom:middle-height,top:middle+height};
   }
   function projected(state,wall,axis,shape) {
     let min=Infinity,max=-Infinity;
     for(const triangle of wall.triangles)for(const p of triangle){const d=p.x*axis.x+p.z*axis.z;min=Math.min(min,d);max=Math.max(max,d);}
     const dot=v=>v.x*axis.x+v.z*axis.z;
-    const radius=shape.scale*(CONFIG.halfWidth*Math.abs(dot(shape.x))+.445*Math.abs(dot(shape.y))+CONFIG.halfLength*Math.abs(dot(shape.z)))+.025;
+    const radius=shape.half.x*Math.abs(dot(shape.x))+shape.half.y*Math.abs(dot(shape.y))+shape.half.z*Math.abs(dot(shape.z))+.025;
     return {centre:(state.x+shape.offset.x)*axis.x+(state.z+shape.offset.z)*axis.z,radius,min,max};
   }
   function touchesWall(state,wall,shape) {
     // Clip the real face to the pitched/rolled body box. A wall's global
     // height bounds must not turn a distant uphill triangle into a barrier.
     const dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
-    const planes=[['x',1,CONFIG.halfWidth*shape.scale+.025],['x',-1,CONFIG.halfWidth*shape.scale+.025],
-      ['z',1,CONFIG.halfLength*shape.scale+.025],['z',-1,CONFIG.halfLength*shape.scale+.025],['y',1,.725*shape.scale],['y',-1,.175*shape.scale]];
+    const {half,offset}=shape,padding=.005*(state.scale??1);
+    const planes=[['x',1,half.x+.025],['x',-1,half.x+.025],
+      ['z',1,half.z+.025],['z',-1,half.z+.025],['y',1,half.y+padding],['y',-1,half.y+padding]];
     for(const triangle of wall.triangles) {
-      let poly=triangle.map(p=>{const d={x:p.x-state.x,y:p.y-state.y,z:p.z-state.z};return {x:dot(d,shape.x),y:dot(d,shape.y),z:dot(d,shape.z)};});
+      let poly=triangle.map(p=>{const d={x:p.x-state.x-offset.x,y:p.y-state.y-offset.y,z:p.z-state.z-offset.z};return {x:dot(d,shape.x),y:dot(d,shape.y),z:dot(d,shape.z)};});
       for(const [axis,sign,limit] of planes) {
         const next=[];
         for(let i=0;i<poly.length;i++) {
@@ -211,12 +226,12 @@
     const axis={x:-wall.tz,z:wall.tx},p=projected(state,wall,axis,shape),sign=p.centre>=(p.min+p.max)/2?1:-1;
     return {nx:axis.x*sign,nz:axis.z*sign};
   }
-  function heightOverlap(state,wall,y=state.y) {
-    const scale=state.scale??1,tilt=(Math.abs(Math.sin(state.pitch))*CONFIG.halfLength+Math.abs(Math.sin(state.roll))*CONFIG.halfWidth)*scale;
-    return y-.17*scale-tilt<wall.maxY-.015 && y+.72*scale+tilt>wall.minY+.015;
+  function heightOverlap(y,wall,shape) {
+    const middle=y+shape.offset.y;
+    return middle-shape.height<wall.maxY-.015 && middle+shape.height>wall.minY+.015;
   }
-  function overlap(state,wall,shape=bodyShape(state)) {
-    if(!heightOverlap(state,wall))return null;
+  function overlap(state,wall,shape) {
+    if(!heightOverlap(state.y,wall,shape))return null;
     for(const axis of axes(state,wall)) {
       const p=projected(state,wall,axis,shape);if(p.centre+p.radius<=p.min || p.centre-p.radius>=p.max)return null;
     }
@@ -247,7 +262,7 @@
     // samples cover a 120Hz step; binary refinement then locates first contact.
     for(let i=0;i<=8;i++) {
       const time=enter+(Math.min(1,exit)-enter)*i/8;
-      if(heightOverlap(state,wall,at(time).y) && touchesWall(at(time),wall,shape)) {
+      if(heightOverlap(at(time).y,wall,shape) && touchesWall(at(time),wall,shape)) {
         let high=time;for(let j=0;j<7;j++){const middle=(low+high)/2;if(touchesWall(at(middle),wall,shape))high=middle;else low=middle;}
         return {time:high,...normal};
       }
@@ -255,9 +270,9 @@
     }
     return null;
   }
-  function resolveWalls(world,state,previous,dt) {
+  function resolveWalls(world,state,previous,dt,collider) {
     let from={...previous},to={x:state.x,y:state.y,z:state.z},hits=0;
-    const radius=Math.hypot(CONFIG.halfWidth,CONFIG.halfLength,.72)*(state.scale??1)+.06,shape=bodyShape(state);
+    const {radius}=collider,shape=bodyShape(state,collider);
     const response=(nx,nz)=>{const into=state.vx*nx+state.vz*nz;if(into<0){if(into<-.8){const events=state.soundImpacts??(state.soundImpacts={});events.metal=Math.max(events.metal??0,-into);}state.vx-=into*nx;state.vz-=into*nz;state.vx*=.985;state.vz*=.985;}hits++;};
     for(let iteration=0;iteration<3;iteration++) {
       let first=null;
@@ -280,7 +295,20 @@
     return hits;
   }
   function create(world,runtime,index=0,options={}) {
-    const build=resolveBuild(options.build??'balanced'),size=dimensions(options.scale??1,build.suspension.id),scale=size.scale;
+    const bounds=options.bodyBounds,build=resolveBuild(options.build??'balanced'),size=dimensions(options.scale??1,build.suspension.id,bounds),{scale,collider}=size;
+    const roofCorners=bounds?[bounds.min[0],bounds.max[0]].flatMap(x=>[bounds.min[2],bounds.max[2]].map(z=>({x,z}))):CORNERS;
+    const roofProbes=[{x:0,z:0},...roofCorners];
+    const roofHeight=point=>bounds?collisionHeight(point,collider).top-point.y:
+      (.72+Math.abs(Math.sin(point.pitch))*CONFIG.halfLength+Math.abs(Math.sin(point.roll))*CONFIG.halfWidth)*scale;
+    function ceilingObstructed(candidate){
+      const top=candidate.y+roofHeight(candidate);
+      return roofProbes.some(c=>{const p=mount(candidate,c);return world.ceiling(p.x,p.z,candidate.y+.1*scale,top);});
+    }
+    function bodyObstructed(candidate){
+      const shape=bodyShape(candidate,collider);
+      for(const wall of world.nearbyWalls(candidate,candidate,collider.radius))if(overlap(candidate,wall,shape))return true;
+      return ceilingObstructed(candidate);
+    }
     const piece=runtime.pieces[index];
     if(!piece || piece.isGap)throw Error('Select a road section to start the test car.');
     if(Math.min(piece.start.width,piece.end.width)<2.4*scale)throw Error(`This car size needs a road at least ${(2.4*scale).toFixed(2)} m wide.`);
@@ -600,13 +628,7 @@
         point.roll=Math.atan2((hits[0].y+hits[2].y-hits[1].y-hits[3].y)/2,CONFIG.halfTrack*2*scale);
         point.y=hits.reduce((sum,h)=>sum+h.y,0)/4+size.restLength-CONFIG.gravity/size.stiffness;
       }
-      const radius=Math.hypot(CONFIG.halfWidth,CONFIG.halfLength,.72)*scale+.06,candidate={...point,scale},shape=bodyShape(candidate);
-      if([...world.nearbyWalls(point,point,radius)].some(w=>overlap(candidate,w,shape)))return;
-      const top=(.72+Math.abs(Math.sin(point.pitch))*CONFIG.halfLength+Math.abs(Math.sin(point.roll))*CONFIG.halfWidth)*scale;
-      for(const corner of [{x:0,z:0},...CORNERS]) {
-        const p=mount({...point,scale},corner);
-        if(world.ceiling(p.x,p.z,point.y+.1*scale,point.y+top))return;
-      }
+      if(bodyObstructed({...point,scale}))return;
       if(!supportedJoin(frame.index,point)){state.routeValid=false;return;}
       // A safe, fully supported pose can already be across the next join if
       // the centre missed the live gate by a fraction at the kerb. Reconcile
@@ -713,10 +735,7 @@
           point.y=hits.reduce((sum,hit)=>sum+hit.y,0)/4+rideHeight;
         }
         if(!valid)continue;
-        const radius=Math.hypot(CONFIG.halfWidth,CONFIG.halfLength,.72)*scale+.06,candidate={...point,scale},shape=bodyShape(candidate);
-        if([...world.nearbyWalls(point,point,radius)].some(w=>overlap(candidate,w,shape)))continue;
-        const top=(.72+Math.abs(Math.sin(point.pitch))*CONFIG.halfLength+Math.abs(Math.sin(point.roll))*CONFIG.halfWidth)*scale;
-        if([{x:0,z:0},...CORNERS].some(c=>{const p=mount(candidate,c);return world.ceiling(p.x,p.z,point.y+.1*scale,point.y+top);}))continue;
+        if(bodyObstructed({...point,scale}))continue;
         return {point,hits,routeIndex:section.index,pieceIndex:section.index};
       }
       return null;
@@ -739,12 +758,14 @@
       window.TrackBoost?.reset(state);state.boostLevel=0;
       Object.assign(state,seed,wheelFeedback(),{vx:0,vy:0,vz:0,pitch:0,roll:0,pitchRate:0,rollRate:0,steering:0,airTime:0,wheelSpin:0,frontWheelSpin:0,rearWheelSpin:0,slideYawRate:0,handbrakeActive:false,handbrakeDirection:0,wheelSlip:0,brakeDemand:0,engineRPM:1000,engineLoad:0,collisions:0,recoveries:0});
       const floor=world.support(seed.x,seed.z,seed.y+runtime.settings.tarmacDepth*.5+.15,seed.y+runtime.settings.tarmacDepth*.5-.15,index);
-      if(floor && world.ceiling(seed.x,seed.z,floor.y+.25*scale,floor.y+1.6*scale))throw Error('Not enough headroom for this car size here. Choose a smaller car or another section.');
+      if(!bounds && floor && world.ceiling(seed.x,seed.z,floor.y+.25*scale,floor.y+1.6*scale))throw Error('Not enough headroom for this car size here. Choose a smaller car or another section.');
       const contacts=CORNERS.map(corner=>{const p=mount(state,corner);return world.support(p.x,p.z,seed.y+runtime.settings.tarmacDepth*.5+1.1*scale,seed.y-2*scale,index);});
       if(contacts.some(p=>!p))throw Error('Not enough road under all four wheels here. Select a longer section away from a gap.');
       state.pitch=Math.atan2((contacts[0].y+contacts[1].y-contacts[2].y-contacts[3].y)/2,CONFIG.halfAxle*2*scale);
       state.roll=Math.atan2((contacts[0].y+contacts[2].y-contacts[1].y-contacts[3].y)/2,CONFIG.halfTrack*2*scale);
       state.y=contacts.reduce((sum,p)=>sum+p.y,0)/4+size.restLength-CONFIG.gravity/size.stiffness;
+      if(bounds && ceilingObstructed(state))
+        throw Error('Not enough headroom for this car size here. Choose a smaller car or another section.');
       state.contacts=contacts.map((hit,i)=>({name:CORNERS[i].name,hit,length:size.restLength-CONFIG.gravity/size.stiffness,force:CONFIG.gravity/4,anchor:mount(state,CORNERS[i])}));
       state.grounded=4;accumulator=0;lastRoad=null;roadHistory.length=0;surfaceExitWindow=0;grassTrip=null;flightTrip=null;flightAnchor=null;state.lastRouteRejoin=null;routeIndex=index;recoveryReason=null;bankResponse=0;updateRoute(state);rememberRoad();
       options.onReset?.(state);
@@ -1042,9 +1063,9 @@
       for(let i=0;i<CORNERS.length;i++)if(state.contacts[i].hit)bump=Math.max(bump,size.wheelRadius-(mount(state,CORNERS[i]).y-state.contacts[i].hit.y));
       if(bump>0){state.y+=bump;if(state.vy<0)state.vy=-state.vy*.04;}
       if(state.vy>0) {
-        const top=(.72+Math.abs(Math.sin(state.pitch))*CONFIG.halfLength+Math.abs(Math.sin(state.roll))*CONFIG.halfWidth)*scale;
+        const top=roofHeight(state);
         let correction=0;
-        for(const corner of [{x:0,z:0},...CORNERS]) {
+        for(const corner of roofProbes) {
           const point=mount(state,corner),ceiling=world.ceiling(point.x,point.z,previous.y+top-.02,state.y+top+.02);
           if(ceiling)correction=Math.max(correction,state.y+top-ceiling.y+.01*scale);
         }
@@ -1054,7 +1075,7 @@
       // a thud; ordinary kerb/suspension contact is handled by road rumble.
       if(grounded && previousAirTime>=.12 && previousVy<-.8){const events=state.soundImpacts??(state.soundImpacts={});events.landing=Math.max(events.landing??0,-previousVy);}
       state.grounded=grounded;state.airTime=grounded?0:state.airTime+dt;
-      const wallHits=resolveWalls(world,state,previous,dt);state.collisions+=wallHits;
+      const wallHits=resolveWalls(world,state,previous,dt,collider);state.collisions+=wallHits;
       updateRoute(previous,dt);
       // Estimated wheelspin drives the visual wheels and engine sound. It does
       // not manufacture tyre forces or feed more power back into the physics.
@@ -1093,5 +1114,5 @@
     reset();
     return {state,advance,reset,recover,world,size,build,upgrades:Object.freeze({...upgrades}),section:index,get recoveryPoint(){return lastRoad?{...lastRoad.point}:null;},get recoverySection(){return lastRoad?.pieceIndex??null;},get recoveryReason(){return recoveryReason;}};
   }
-  window.TrackVehicle={CONFIG,CORNERS,ENGINES,TYRES,SUSPENSIONS,DRIVETRAINS,STEERINGS,STEERING_ASSISTS,PRESETS,resolveBuild,tyreResponse,dimensions,makeWorld,create,mount,wheelMotion};
+  window.TrackVehicle={CONFIG,CORNERS,ENGINES,TYRES,SUSPENSIONS,DRIVETRAINS,STEERINGS,STEERING_ASSISTS,PRESETS,resolveBuild,tyreResponse,dimensions,makeWorld,create,mount,wheelMotion,collisionHeight};
 })();
